@@ -33,35 +33,46 @@ class FeedFetcher
     }.compact
   end
 
-  # 本番は queue が別 DB なので、Job を積めなければ記事も戻さないと次の取得で拾い直せない。
-  # enqueue_after_transaction_commit を有効にすると、このロールバックが効かなくなる。
+  # 目印を記事より先に書く。後だと、記事だけ入って目印で失敗した次の取得が初回でなくなり、過去記事が全部入る。
   def import(parsed)
     cutoff = stale_before
-    parsed.entries.count do |entry|
-      title = entry.title.to_s.strip
-      url = entry.url.to_s.strip
-      next false if title.blank? || !url.start_with?("http://", "https://")
-      # 弾いた項目に目印は付けない。毎回同じ判定で弾かれるので、付けると表が膨らむだけになる。
-      next false if cutoff && entry.published && entry.published < cutoff
-
-      guid = entry.entry_id.presence || url
-      next false if feed.articles.exists?(guid: guid) || Article.exists?(url: url) || purged?(guid, url)
-
-      Article.transaction do
-        article = feed.articles.create!(title: title, url: url, guid: guid, published_at: entry.published, content: entry.content.presence || entry.summary)
-        FetchArticleContentJob.perform_later(article)
-      end
-      true
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-      false
-    end
+    stale, fresh = parsed.entries.filter_map { |entry| new_item(entry) }.partition { |item| cutoff && item[:published_at] && item[:published_at] < cutoff }
+    PurgedArticle.insert_all(stale.map { |item| { feed_id: feed.id, guid: item[:guid], url: item[:url], reason: "stale", purged_at: Time.current } }) if stale.any?
+    fresh.count { |item| create_article(item) }
   end
 
-  # 取り込んだ時点で既に未読として消す頃合いの記事は、一覧を埋めて本文取得を流すだけになる。
+  def new_item(entry)
+    title = entry.title.to_s.strip
+    url = entry.url.to_s.strip
+    return if title.blank? || !url.start_with?("http://", "https://")
+
+    guid = entry.entry_id.presence || url
+    return if feed.articles.exists?(guid: guid) || Article.exists?(url: url) || purged?(guid, url)
+
+    { title: title, url: url, guid: guid, published_at: entry.published, content: entry.content.presence || entry.summary }
+  end
+
+  # 本番は queue が別 DB なので、Job を積めなければ記事も戻さないと次の取得で拾い直せない。
+  # enqueue_after_transaction_commit を有効にすると、このロールバックが効かなくなる。
+  def create_article(item)
+    Article.transaction do
+      article = feed.articles.create!(item)
+      FetchArticleContentJob.perform_later(article)
+    end
+    true
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
+    false
+  end
+
+  # 登録直後だけ、既に未読として消す頃合いの過去記事を弾く（数年分を載せるフィードで一覧が埋まる）。
+  # 以後の取得では弾かない。トレンドのフィードは公開から日が経った記事も新しく載せる。
+  # 初回を取得時刻で見ないのは、失敗した取得でも時刻が付き、全部弾いて 0 件だった後も過去記事が入るため。
   # 鍵が無ければ弾かない。書き漏れで記事が入らなくなると、気づくまで何も届かない。
   def stale_before
     days = Dopamine.settings.dig(:retention, :unread_days)
-    days && Time.current - days.days
+    return if days.nil? || feed.articles.exists? || feed.purged_articles.exists?
+
+    Time.current - days.days
   end
 
   def purged?(guid, url)

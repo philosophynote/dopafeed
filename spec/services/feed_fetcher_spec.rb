@@ -120,10 +120,7 @@ RSpec.describe FeedFetcher do
     end
   end
 
-  describe "公開から retention.unread_days を過ぎた item" do
-    let(:days) { 3 }
-
-    before { allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(retention: { unread_days: days })) }
+  describe "記事も目印もまだ無いフィードの取得で、公開から retention.unread_days を過ぎた item" do
     let(:body) { rss_with("old" => days.days.ago - 1.minute, "edge" => days.days.ago, "fresh" => 1.hour.ago, "undated" => nil) }
 
     it "記事にせず本文取得の Job も積まない（境の時刻ちょうどと公開日の無い item は取り込む）" do
@@ -134,17 +131,45 @@ RSpec.describe FeedFetcher do
       expect(result.created).to eq(3)
     end
 
-    it "取得済みのフィードの二度目以降の取得でも記事にしない" do
-      feed.update!(last_fetched_at: 1.hour.ago)
-      create(:article, feed: feed, guid: "fresh", url: "https://fixtures.example.com/dated/fresh")
+    it "弾いた item に目印を残し、二度目以降の取得でも記事にしない" do
       stub_feed(body: body)
+      described_class.new(feed).call
+      expect(feed.purged_articles.pluck(:guid, :reason)).to eq([ [ "old", "stale" ] ])
+
       described_class.new(feed).call
       expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated")
     end
 
-    it "弾いた item に削除の目印は残さない（毎回の取得で同じく弾かれる）" do
+    it "目印を書けなければ記事も作らない（次の取得を初回のまま残し、過去記事を入れない）" do
+      allow(PurgedArticle).to receive(:insert_all).and_raise(ActiveRecord::StatementTimeout, "database is locked")
       stub_feed(body: body)
-      expect { described_class.new(feed).call }.not_to change(PurgedArticle, :count)
+      expect { described_class.new(feed).call }.to raise_error(ActiveRecord::StatementTimeout)
+      expect(Article.count).to eq(0)
+    end
+
+    it "二度目以降の取得では、公開から日数を過ぎて新しく載った item も記事にする" do
+      stub_feed(body: body)
+      described_class.new(feed).call
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute, "late" => (days + 1).days.ago))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated", "late")
+    end
+
+    it "全部弾いて記事が 0 件でも、次の取得で弾いた item は戻らず、新しく載った item は入る" do
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute))
+      described_class.new(feed).call
+      expect(feed.articles).to be_empty
+
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute, "new" => 1.minute.ago))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to eq([ "new" ])
+    end
+
+    it "前の取得が失敗して取得時刻だけ残っていても、初回として弾く" do
+      feed.update!(last_fetched_at: 1.hour.ago, last_error: "サーバーエラー (HTTP 503)")
+      stub_feed(body: body)
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated")
     end
 
     it "Atom で published が無ければ updated を公開日として弾く" do
@@ -153,11 +178,12 @@ RSpec.describe FeedFetcher do
       expect { described_class.new(feed).call }.not_to change(Article, :count)
     end
 
-    it "retention.unread_days が無ければ日付で弾かない" do
+    it "retention.unread_days が無ければ日付で弾かず、目印も残さない" do
       stub_feed(body: body)
       allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.except(:retention))
       described_class.new(feed).call
       expect(feed.articles.pluck(:guid)).to contain_exactly("old", "edge", "fresh", "undated")
+      expect(PurgedArticle.count).to eq(0)
     end
   end
 
