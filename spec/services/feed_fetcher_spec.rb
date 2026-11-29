@@ -3,8 +3,24 @@ RSpec.describe FeedFetcher do
   let(:rss) { file_fixture("feeds/rss2.xml").read }
   let(:atom) { file_fixture("feeds/atom.xml").read }
 
+  let(:days) { 3 }
+
+  # 手書きのフィードは 2026-10-01〜06 の日付なので、全部が取り込みの日数に収まる日に置く。
+  before do
+    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(retention: { unread_days: days }))
+    travel_to Time.zone.parse("2026-10-03 21:00 +09:00")
+  end
+
   def stub_feed(body: rss, status: 200, headers: {})
     stub_request(:get, feed.url).to_return(status: status, body: body, headers: { "Content-Type" => "application/rss+xml" }.merge(headers))
+  end
+
+  def rss_with(items)
+    entries = items.map do |guid, published|
+      date = published && "<pubDate>#{published.rfc2822}</pubDate>"
+      "<item><title>#{guid}</title><link>https://fixtures.example.com/dated/#{guid}</link><guid isPermaLink=\"false\">#{guid}</guid>#{date}</item>"
+    end
+    %(<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Dated</title><link>https://fixtures.example.com/</link>#{entries.join}</channel></rss>)
   end
 
   describe "200 で新しいフィードを取ったとき" do
@@ -101,6 +117,73 @@ RSpec.describe FeedFetcher do
       feed.update!(etag: '"v1"', last_modified: "Thu, 01 Oct 2026 00:00:00 GMT")
       described_class.new(feed).call
       expect(a_request(:get, feed.url).with(headers: { "If-None-Match" => '"v1"', "If-Modified-Since" => "Thu, 01 Oct 2026 00:00:00 GMT" })).to have_been_made
+    end
+  end
+
+  describe "記事も目印もまだ無いフィードの取得で、公開から retention.unread_days を過ぎた item" do
+    let(:body) { rss_with("old" => days.days.ago - 1.minute, "edge" => days.days.ago, "fresh" => 1.hour.ago, "undated" => nil) }
+
+    it "記事にせず本文取得の Job も積まない（境の時刻ちょうどと公開日の無い item は取り込む）" do
+      stub_feed(body: body)
+      result = nil
+      expect { result = described_class.new(feed).call }.to have_enqueued_job(FetchArticleContentJob).exactly(3).times
+      expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated")
+      expect(result.created).to eq(3)
+    end
+
+    it "弾いた item に目印を残し、二度目以降の取得でも記事にしない" do
+      stub_feed(body: body)
+      described_class.new(feed).call
+      expect(feed.purged_articles.pluck(:guid, :reason)).to eq([ [ "old", "stale" ] ])
+
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated")
+    end
+
+    it "目印を書けなければ記事も作らない（次の取得を初回のまま残し、過去記事を入れない）" do
+      allow(PurgedArticle).to receive(:insert_all).and_raise(ActiveRecord::StatementTimeout, "database is locked")
+      stub_feed(body: body)
+      expect { described_class.new(feed).call }.to raise_error(ActiveRecord::StatementTimeout)
+      expect(Article.count).to eq(0)
+    end
+
+    it "二度目以降の取得では、公開から日数を過ぎて新しく載った item も記事にする" do
+      stub_feed(body: body)
+      described_class.new(feed).call
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute, "late" => (days + 1).days.ago))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated", "late")
+    end
+
+    it "全部弾いて記事が 0 件でも、次の取得で弾いた item は戻らず、新しく載った item は入る" do
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute))
+      described_class.new(feed).call
+      expect(feed.articles).to be_empty
+
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute, "new" => 1.minute.ago))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to eq([ "new" ])
+    end
+
+    it "前の取得が失敗して取得時刻だけ残っていても、初回として弾く" do
+      feed.update!(last_fetched_at: 1.hour.ago, last_error: "サーバーエラー (HTTP 503)")
+      stub_feed(body: body)
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to contain_exactly("edge", "fresh", "undated")
+    end
+
+    it "Atom で published が無ければ updated を公開日として弾く" do
+      old_updated = (days.days.ago - 1.minute).utc.iso8601
+      stub_feed(body: %(<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Dated Atom</title><id>tag:dated</id><updated>#{old_updated}</updated><entry><title>updated だけ</title><id>tag:dated/1</id><link href="https://fixtures.example.com/dated/atom-1"/><updated>#{old_updated}</updated></entry></feed>))
+      expect { described_class.new(feed).call }.not_to change(Article, :count)
+    end
+
+    it "retention.unread_days が無ければ日付で弾かず、目印も残さない" do
+      stub_feed(body: body)
+      allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.except(:retention))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to contain_exactly("old", "edge", "fresh", "undated")
+      expect(PurgedArticle.count).to eq(0)
     end
   end
 
