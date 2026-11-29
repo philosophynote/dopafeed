@@ -3,8 +3,13 @@ RSpec.describe FeedFetcher do
   let(:rss) { file_fixture("feeds/rss2.xml").read }
   let(:atom) { file_fixture("feeds/atom.xml").read }
 
+  let(:days) { 3 }
+
   # 手書きのフィードは 2026-10-01〜06 の日付なので、全部が取り込みの日数に収まる日に置く。
-  before { travel_to Time.zone.parse("2026-10-03 21:00 +09:00") }
+  before do
+    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(retention: { unread_days: days }))
+    travel_to Time.zone.parse("2026-10-03 21:00 +09:00")
+  end
 
   def stub_feed(body: rss, status: 200, headers: {})
     stub_request(:get, feed.url).to_return(status: status, body: body, headers: { "Content-Type" => "application/rss+xml" }.merge(headers))
@@ -140,6 +145,12 @@ RSpec.describe FeedFetcher do
     it "弾いた item に削除の目印は残さない（毎回の取得で同じく弾かれる）" do
       stub_feed(body: body)
       expect { described_class.new(feed).call }.not_to change(PurgedArticle, :count)
+    end
+
+    it "Atom で published が無ければ updated を公開日として弾く" do
+      old_updated = (days.days.ago - 1.minute).utc.iso8601
+      stub_feed(body: %(<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Dated Atom</title><id>tag:dated</id><updated>#{old_updated}</updated><entry><title>updated だけ</title><id>tag:dated/1</id><link href="https://fixtures.example.com/dated/atom-1"/><updated>#{old_updated}</updated></entry></feed>))
+      expect { described_class.new(feed).call }.not_to change(Article, :count)
     end
 
     it "retention.unread_days が無ければ日付で弾かない" do

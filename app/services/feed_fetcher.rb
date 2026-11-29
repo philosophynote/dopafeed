@@ -41,6 +41,7 @@ class FeedFetcher
       title = entry.title.to_s.strip
       url = entry.url.to_s.strip
       next false if title.blank? || !url.start_with?("http://", "https://")
+      # 弾いた項目に目印は付けない。毎回同じ判定で弾かれるので、付けると表が膨らむだけになる。
       next false if cutoff && entry.published && entry.published < cutoff
 
       guid = entry.entry_id.presence || url
@@ -56,8 +57,8 @@ class FeedFetcher
     end
   end
 
-  # 未読の自動削除と同じ日数を使う。取り込んだ時点で既に消す頃合いの記事は、一覧を埋めて本文取得を流すだけになる。
-  # 弾いた項目に目印は付けない。毎回同じ判定で弾かれるので、付けると表が膨らむだけになる。
+  # 取り込んだ時点で既に未読として消す頃合いの記事は、一覧を埋めて本文取得を流すだけになる。
+  # 鍵が無ければ弾かない。書き漏れで記事が入らなくなると、気づくまで何も届かない。
   def stale_before
     days = Dopamine.settings.dig(:retention, :unread_days)
     days && Time.current - days.days
