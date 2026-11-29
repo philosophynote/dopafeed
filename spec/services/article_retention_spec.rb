@@ -48,6 +48,15 @@ RSpec.describe ArticleRetention do
       expect(Article.exists?(fresh.id)).to be(true)
     end
 
+    it "消した記事のコメントの音声も消す（ファイルを残さない）" do
+      article = create(:article, created_at: now - 3.days)
+      comment = article.persona_comments.create!(persona_id: create(:persona).slug, body: "本文")
+      comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+
+      expect { perform_enqueued_jobs { purge } }.to change(ActiveStorage::Blob, :count).by(-1)
+      expect(ActiveStorage::Attachment.count).to eq(0)
+    end
+
     it "開いたが未完の記事は、未完の Reading ごと消える" do
       article = create(:article, :opened, created_at: now - 4.days)
       reading = article.reading

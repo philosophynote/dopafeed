@@ -1,6 +1,9 @@
 class Persona < ApplicationRecord
   normalizes :name, :title, :color, :description, :system_prompt, with: ->(value) { value.gsub(/\A[[:space:]]+|[[:space:]]+\z/, "") }
 
+  # 声の欄は任意なので、空白だけの入力は「声なし」に戻す
+  normalizes :voice_model, :voice_name, :voice_credit, with: ->(value) { value.strip.presence }
+
   attribute :color, default: "#6B7280"
 
   scope :ordered, -> { order(:position, :id) }
@@ -16,6 +19,12 @@ class Persona < ApplicationRecord
   validates :slug, presence: true, uniqueness: true, format: { with: /\A[a-z]+(-[a-z]+)*\z/ }
   validates :color, format: { with: /\A#\h{6}\z/ }
   validates :name, :title, :description, :system_prompt, presence: true
+  # 音源の規約がクレジットの表記を求めるので、出せる表記の無い声は持たせない
+  validates :voice_credit, presence: true, if: :voice_model?
+
+  def voiced?
+    voice_model.present? && voice_credit.present?
+  end
 
   private
 

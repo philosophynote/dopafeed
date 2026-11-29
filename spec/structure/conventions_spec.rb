@@ -13,6 +13,13 @@ RSpec.describe "AGENTS.md の規約" do
     expect(offenders).to be_empty, "xAI の呼び出しは app/services/comments/ に移し、Job から呼べ:\n#{offenders.join("\n")}"
   end
 
+  it "さくらの AI Engine（読み上げ）は app/services/speech/ の中からしか呼ばず、コントローラ・モデルからは Job 経由にする" do
+    callers = Dir[app.join("**/*.rb")].reject { |f| f.include?("/services/speech/") }
+                                      .select { |f| File.read(f).match?(/SAKURA_AI_TOKEN|api\.ai\.sakura\.ad\.jp/) }
+    direct = Dir[app.join("{controllers,models}/**/*.rb")].select { |f| File.read(f).match?(/Speech::\w+\.(new|call|build)\b/) }
+    expect(callers + direct).to be_empty, "読み上げの呼び出しは app/services/speech/ に移し、Job から呼べ:\n#{(callers + direct).join("\n")}"
+  end
+
   it "Claude とコメントのサービスはコントローラ・モデルから直接呼ばない（Job 経由）" do
     offenders = Dir[app.join("{controllers,models}/**/*.rb")]
                   .select { |f| File.read(f).match?(/(Claude|Comments)::\w+\.(new|call|perform|build)\b/) }

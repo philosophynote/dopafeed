@@ -10,7 +10,35 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_23_080000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_074133) do
+  create_table "active_storage_attachments", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "record_type", null: false
+    t.bigint "record_id", null: false
+    t.bigint "blob_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["blob_id"], name: "index_active_storage_attachments_on_blob_id"
+    t.index ["record_type", "record_id", "name", "blob_id"], name: "index_active_storage_attachments_uniqueness", unique: true
+  end
+
+  create_table "active_storage_blobs", force: :cascade do |t|
+    t.string "key", null: false
+    t.string "filename", null: false
+    t.string "content_type"
+    t.text "metadata"
+    t.string "service_name", null: false
+    t.bigint "byte_size", null: false
+    t.string "checksum"
+    t.datetime "created_at", null: false
+    t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
+  end
+
+  create_table "active_storage_variant_records", force: :cascade do |t|
+    t.bigint "blob_id", null: false
+    t.string "variation_digest", null: false
+    t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
+
   create_table "article_judgments", force: :cascade do |t|
     t.integer "article_id", null: false
     t.float "originality"
@@ -99,6 +127,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_080000) do
     t.datetime "failed_at"
     t.string "error"
     t.datetime "shown_at"
+    t.datetime "speech_requested_at"
+    t.datetime "speech_failed_at"
+    t.string "speech_error"
     t.index ["article_id", "persona_id"], name: "index_persona_comments_on_article_id_and_persona_id", unique: true
     t.index ["article_id"], name: "index_persona_comments_on_article_id"
   end
@@ -114,6 +145,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_080000) do
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "voice_model"
+    t.string "voice_name"
+    t.string "voice_credit"
     t.index ["slug"], name: "index_personas_on_slug", unique: true
   end
 
@@ -161,6 +195,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_080000) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "speech_calls", force: :cascade do |t|
+    t.string "model", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_speech_calls_on_created_at"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "password_digest", null: false
@@ -181,6 +222,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_080000) do
     t.index ["week_start"], name: "index_weekly_comments_on_week_start", unique: true
   end
 
+  add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "article_judgments", "articles", on_delete: :cascade
   add_foreign_key "articles", "feeds"
   add_foreign_key "persona_comments", "articles", on_delete: :cascade

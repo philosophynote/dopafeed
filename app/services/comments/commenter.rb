@@ -102,8 +102,11 @@ module Comments
       body
     end
 
+    # 声の音源の規約は人物の指示（DB）を書き換えても外れないよう、コードの側で足す
     def system_prompt
-      [ PROMPTS.join("comments_system.txt").read.strip, "#{persona.name}（#{persona.title}）\n#{persona.system_prompt.strip}" ].join("\n\n")
+      parts = [ PROMPTS.join("comments_system.txt").read.strip, "#{persona.name}（#{persona.title}）\n#{persona.system_prompt.strip}" ]
+      parts << PROMPTS.join("voiced_rules.txt").read.strip if persona.voiced?
+      parts.join("\n\n")
     end
 
     # 記事の文字列はタグで囲んで渡すので、中の < > を実体にして境界を偽装できなくする

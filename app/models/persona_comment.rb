@@ -3,6 +3,8 @@ class PersonaComment < ApplicationRecord
   # 外した人のコメントも戻したときにまた出せるよう、人物の表とは外部キーで結ばず slug で引く
   belongs_to :persona, primary_key: :slug, inverse_of: false
 
+  has_one_attached :speech
+
   validates :body, presence: true, allow_nil: true
 
   scope :by_enabled_personas, -> { joins(:persona).where(personas: { enabled: true }) }
@@ -49,6 +51,20 @@ class PersonaComment < ApplicationRecord
   def stale?
     after = Dopamine.settings.dig(:comments, :stale_after_seconds)
     after.present? && updated_at.present? && updated_at < after.seconds.ago
+  end
+
+  # 頼み直しは失敗の記録を消さずに頼んだ時刻を進めるので、新しい方で決める
+  def speech_state
+    return :ready if speech.attached?
+    return :none if speech_requested_at.nil?
+    return :failed if speech_failed_at && speech_failed_at >= speech_requested_at
+
+    :generating
+  end
+
+  # 記事は SQL で消すので、コメントの行は外部キーで消えても音声のファイルと Active Storage の行は残る
+  def self.purge_speeches(article_ids)
+    ActiveStorage::Attachment.where(name: "speech", record_type: name, record_id: where(article_id: article_ids).select(:id)).find_each(&:purge_later)
   end
 
   def written? = state == :written

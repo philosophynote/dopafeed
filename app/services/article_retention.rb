@@ -53,6 +53,7 @@ class ArticleRetention
       ids = rows.map(&:first)
       PurgedArticle.insert_all(rows.map { |_, feed_id, guid, url| { feed_id: feed_id, guid: guid, url: url, reason: reason, purged_at: now } })
       Reading.where(article_id: ids).delete_all
+      PersonaComment.purge_speeches(ids)
       Article.where(id: ids).delete_all
     end
   end

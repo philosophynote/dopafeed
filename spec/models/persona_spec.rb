@@ -61,3 +61,21 @@ RSpec.describe Persona do
     expect(create(:persona, color: "#112233").color).to eq("#112233")
   end
 end
+
+RSpec.describe Persona, "#voiced?" do
+  it "読み上げのモデルとクレジットの両方があるときだけ声を持つ。声の欄は空白なら空に戻す" do
+    persona = build(:persona, voice_model: " tsumugi ", voice_name: "  ", voice_credit: "VOICEVOX:春日部つむぎ")
+    persona.validate
+
+    expect(persona).to be_voiced
+    expect(persona).to have_attributes(voice_model: "tsumugi", voice_name: nil)
+    expect(build(:persona, voice_model: "tsumugi", voice_credit: "")).not_to be_voiced
+    expect(build(:persona, voice_model: nil, voice_credit: "VOICEVOX:春日部つむぎ")).not_to be_voiced
+  end
+
+  it "モデルだけ入れてクレジットが空の保存は通さない（規約のクレジットを出せない声を作らない）" do
+    persona = build(:persona, voice_model: "tsumugi", voice_credit: nil)
+    expect(persona).not_to be_valid
+    expect(persona.errors[:voice_credit]).to be_present
+  end
+end

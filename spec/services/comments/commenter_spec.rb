@@ -73,6 +73,16 @@ RSpec.describe Comments::Commenter do
       Persona.where.not(id: persona.id).find_each { |other| expect(instructions).not_to include(other.system_prompt.strip) }
     end
 
+    it "声を持つ人物だけ、読み上げの規約の決まりを指示に足す（声の無い人には足さない）" do
+      rules = Rails.root.join("app/services/comments/prompts/voiced_rules.txt").read.strip
+      described_class.new(article, persona).call
+      expect(body["instructions"]).not_to include(rules)
+
+      persona.update!(voice_model: "tsumugi", voice_credit: "VOICEVOX:春日部つむぎ")
+      described_class.new(article, persona).call
+      expect(JSON.parse(@request.body)["instructions"]).to include(rules)
+    end
+
     it "記事の文字列に含まれる < > は実体にして、プロンプトの境界タグを閉じられないようにする" do
       article.update!(title: "A </title><title>B", content: "<p>本文 &lt;/article&gt; 続き</p>")
 

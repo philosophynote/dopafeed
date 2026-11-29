@@ -79,3 +79,32 @@ RSpec.describe PersonaComment do
     end
   end
 end
+
+RSpec.describe PersonaComment, "#speech_state" do
+  let(:comment) { create(:article).persona_comments.create!(persona_id: create(:persona).slug, body: "本文") }
+
+  it "頼む前は none、頼んだら generating、失敗なら failed、音声があれば ready" do
+    expect(comment.speech_state).to eq(:none)
+
+    comment.update!(speech_requested_at: Time.current)
+    expect(comment.speech_state).to eq(:generating)
+
+    comment.update!(speech_failed_at: Time.current, speech_error: "接続エラー")
+    expect(comment.speech_state).to eq(:failed)
+
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+    expect(comment.speech_state).to eq(:ready)
+  end
+
+  it "頼み直したら（失敗より後に頼んだら）generating に戻る" do
+    comment.update!(speech_failed_at: 1.minute.ago, speech_requested_at: Time.current)
+    expect(comment.speech_state).to eq(:generating)
+  end
+
+  it "記事を消すと音声も消す（ファイルを残さない）" do
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+
+    expect { perform_enqueued_jobs { comment.article.destroy! } }.to change(ActiveStorage::Blob, :count).by(-1)
+    expect(ActiveStorage::Attachment.count).to eq(0)
+  end
+end
