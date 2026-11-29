@@ -79,3 +79,19 @@ RSpec.describe Persona, "#voiced?" do
     expect(persona.errors[:voice_credit]).to be_present
   end
 end
+
+RSpec.describe Persona, "声の書き換え" do
+  let(:persona) { create(:persona, voice_model: "tsumugi", voice_name: "normal", voice_credit: "VOICEVOX:春日部つむぎ") }
+  let(:comment) { create(:article).persona_comments.create!(persona_id: persona.slug, body: "本文", written_for_voice: true) }
+
+  before { comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav") }
+
+  it "モデルか声を替えると、前の声で作った音声を消す（鳴る声と出すクレジットを食い違わせない）" do
+    expect { perform_enqueued_jobs { persona.update!(voice_name: "sexy") } }.to change(ActiveStorage::Blob, :count).by(-1)
+    expect(comment.reload.speech).not_to be_attached
+  end
+
+  it "クレジットや口調だけの書き換えでは音声を残す" do
+    expect { perform_enqueued_jobs { persona.update!(voice_credit: "VOICEVOX: 春日部つむぎ", title: "新しい肩書き") } }.not_to change(ActiveStorage::Blob, :count)
+  end
+end

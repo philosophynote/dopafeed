@@ -64,6 +64,9 @@ export async function playSpeech(audio) {
     return { stop: () => record("speech-stop"), ended: new Promise(() => {}) }
   }
   if (!context) throw new Error("AudioContext が無い")
+  // 待っている間に iOS が context を止めることがある（画面を離れた・着信）。起こせなければ鳴らない start より、失敗を見せる
+  if (context.state !== "running") await context.resume().catch(() => {})
+  if (context.state !== "running") throw new Error("AudioContext を起こせない")
 
   const buffer = await context.decodeAudioData(audio)
   const source = context.createBufferSource()

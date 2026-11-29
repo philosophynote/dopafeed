@@ -1,13 +1,17 @@
 module SpeechHelper
+  # stale_after_seconds が無いと、止まった Job の枠を画面が待ち続ける
+  SPEECH_KEYS = %i[chunk_chars max_input_chars max_audio_bytes timeout_seconds monthly_call_limit poll_interval_ms stale_after_seconds].freeze
+
   # 鍵が揃うまでは押しても Job が失敗するだけなので、⋯ ごと出さない
   def speech_enabled?
     settings = Dopamine.settings[:speech].to_h
-    %i[chunk_chars timeout_seconds monthly_call_limit poll_interval_ms].all? { |key| settings[key].present? }
+    SPEECH_KEYS.all? { |key| settings[key].present? }
   end
 
-  # 音源の規約の決まりを付けて書いた、声を持つ人の書き上がったコメントだけを読ませる
+  # 規約の決まりを足さずに書いたコメントは、声を入れる前のもので読ませられない。長すぎる本文は合成側が断る
   def speakable?(comment)
-    speech_enabled? && comment.written? && comment.written_for_voice? && comment.persona.voiced?
+    speech_enabled? && comment.written? && comment.written_for_voice? && comment.persona.voiced? &&
+      comment.body.size <= Dopamine.settings.dig(:speech, :max_input_chars)
   end
 
   def speech_budget_exhausted?

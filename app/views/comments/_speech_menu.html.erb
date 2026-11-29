@@ -5,7 +5,7 @@
            aria-label="<%= persona.name %>のコメントの操作" data-row-menu-target="summary">⋯</summary>
   <div class="absolute top-full right-0 z-10 w-56 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-gray-200">
     <button type="button" class="flex min-h-11 w-full flex-col items-start justify-center px-4 py-2 text-left disabled:text-gray-400"
-            data-speech-target="button" data-action="speech#toggle row-menu#choose" <%= "disabled" if speech_state == :exhausted %>>
+            data-speech-target="button" data-action="speech#toggle row-menu#choose" <%= "disabled" if speech_state.in?(%i[generating exhausted]) %>>
       <span class="text-sm" data-speech-target="label"><%= labels.fetch(speech_state) %></span>
       <span class="text-[11px] text-gray-500"><%= persona.voice_credit %></span>
     </button>

@@ -1,5 +1,5 @@
 RSpec.describe "Speeches", type: :request do
-  let(:speech) { { chunk_chars: 250, timeout_seconds: 30, monthly_call_limit: 2, poll_interval_ms: 1000 } }
+  let(:speech) { { chunk_chars: 250, max_input_chars: 1000, max_audio_bytes: 16_000_000, timeout_seconds: 30, monthly_call_limit: 2, poll_interval_ms: 1000, stale_after_seconds: 300 } }
   let(:persona) { create(:persona, name: "春日部つむぎ", voice_model: "tsumugi", voice_credit: "VOICEVOX:春日部つむぎ") }
   let(:comment) { create(:article).persona_comments.create!(persona_id: persona.slug, body: "まじ神。", written_for_voice: true) }
 
@@ -90,6 +90,22 @@ RSpec.describe "Speeches", type: :request do
       expect(response.parsed_body).to eq("state" => "ready")
     end
 
+    it "本文が speech.max_input_chars を超えるコメントは 404 で、頼まない" do
+      speech[:max_input_chars] = 3
+      post persona_comment_speech_path(comment), as: :json
+      expect(response).to have_http_status(:not_found)
+      expect(speech_jobs).to be_empty
+    end
+
+    it "キューへの登録が例外で落ちても、その場で失敗にして 409" do
+      allow(Speech::SynthesizeJob).to receive(:perform_later).and_raise(StandardError, "enqueue")
+
+      post persona_comment_speech_path(comment), as: :json
+
+      expect(response).to have_http_status(:conflict)
+      expect(comment.reload.speech_error).to eq("Job を積めなかった")
+    end
+
     it "Job を積めなければ、その場で失敗にして 409（作っている途中のまま残さない）" do
       allow(Speech::SynthesizeJob).to receive(:perform_later).and_return(false)
 
@@ -110,9 +126,12 @@ RSpec.describe "Speeches", type: :request do
         expect(response).to have_http_status(:not_found)
       end
 
-      speech.delete(:poll_interval_ms)
-      post persona_comment_speech_path(comment), as: :json
-      expect(response).to have_http_status(:not_found)
+      %i[poll_interval_ms stale_after_seconds max_input_chars max_audio_bytes].each do |key|
+        value = speech.delete(key)
+        post persona_comment_speech_path(comment), as: :json
+        expect(response).to have_http_status(:not_found)
+        speech[key] = value
+      end
       expect(speech_jobs).to be_empty
     end
   end

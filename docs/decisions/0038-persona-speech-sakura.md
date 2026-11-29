@@ -15,6 +15,7 @@ nao の決定（2026-11-29 #217 の計画にスレッドで「OKです とりあ
 - **規約の禁止事項は生成側で押さえる。** 春日部つむぎの規約は誹謗中傷、第三者に不快感を与えるもの、特定の思想・団体に関係するものを禁じる。声を持つ人物のコメントを作るときだけ `app/services/comments/prompts/voiced_rules.txt` を指示に足す。人物の口調の指示（DB）を書き換えても外れない。足して書いたかを `persona_comments.written_for_voice` に残し、足さずに書いたコメント（声を入れる前のもの）は読み上げない
 - **記事を消すときは音声も消す。** 古い記事の自動削除（ADR 0027）は SQL で消すので、同じトランザクションで添付の行を消し、ファイルを消す Job はコミットの後に積む。フィードの削除で記事を消すときは、コメントを `dependent: :destroy` にして添付を消す
 - **Active Storage の既定の経路は出さない（`config.active_storage.draw_routes = false`）。** direct upload と Disk への PUT は認証を通らず、出すとログインしていない人がファイルを置ける。音声は認証付きのコントローラから送る
+- **人物のモデルか声を書き換えたら、その人の作った音声を消す。** 音声は今のクレジットを添えて鳴らすので、残すと鳴る声と表記が食い違う。クレジットだけの書き換えでは消さない
 - **添付の行が残ってファイルが無いとき（volume を失って DB だけ戻したとき）は、頼む前と同じ扱いにする。** 押すと添付を外して作り直す
 
 - **読ませる長さと応答の大きさに上限を置く。** 本文が yml `speech.max_input_chars` を超えるコメントは読ませず、応答が `speech.max_audio_bytes` を超えたら読み切らずに失敗にする。要求全体にも `speech.timeout_seconds` の期限を置く。1 回の Job は最長で (1 + max_input_chars ÷ chunk_chars の切り上げ) × timeout_seconds 走るので、これを Solid Queue の重複実行の錠の期限（`limits_concurrency` の既定 3 分）より短く、`speech.stale_after_seconds` より短く保つ（案 1000 ÷ 250 → 5 × 30 秒 = 150 秒）
