@@ -127,9 +127,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_074133) do
     t.datetime "failed_at"
     t.string "error"
     t.datetime "shown_at"
+    t.boolean "written_for_voice", default: false, null: false
     t.datetime "speech_requested_at"
     t.datetime "speech_failed_at"
     t.string "speech_error"
+    t.boolean "speech_chunked", default: false, null: false
     t.index ["article_id", "persona_id"], name: "index_persona_comments_on_article_id_and_persona_id", unique: true
     t.index ["article_id"], name: "index_persona_comments_on_article_id"
   end

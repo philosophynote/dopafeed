@@ -45,16 +45,20 @@ class ArticleRetention
 
   # 抜き出してから書き込みのロックを取るまでに保存・完読が付いた記事を消さないよう、トランザクションの中で引き直す。
   # 判定の行は外部キーの on_delete: :cascade で消える。
+  # 音声のファイルを消す Job はコミットの後に積む。中で積むと、書き込みのロックを待つ間に Job が失敗しうる
   def purge_batch(candidates, reason)
-    Article.transaction do
+    blob_ids = []
+    purged = Article.transaction do
       rows = candidates.pluck(:id, :feed_id, :guid, :url)
       next 0 if rows.empty?
 
       ids = rows.map(&:first)
       PurgedArticle.insert_all(rows.map { |_, feed_id, guid, url| { feed_id: feed_id, guid: guid, url: url, reason: reason, purged_at: now } })
       Reading.where(article_id: ids).delete_all
-      PersonaComment.purge_speeches(ids)
+      blob_ids = PersonaComment.detach_speeches(ids)
       Article.where(id: ids).delete_all
     end
+    ActiveStorage::Blob.where(id: blob_ids).find_each(&:purge_later)
+    purged
   end
 end

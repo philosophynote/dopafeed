@@ -22,6 +22,17 @@ RSpec.describe Comments::CommentPersonaJob, type: :job do
     expect(comment.reload).to have_attributes(body: "織田信長のひとこと", state: :written)
   end
 
+  it "声を持つ人物のコメントは、声の決まりを付けて書いたことを残す（声の無い人は残さない）" do
+    allow(commenter).to receive(:call).and_return("織田信長のひとこと")
+    described_class.perform_now(comment)
+    expect(comment.reload.written_for_voice).to be(false)
+
+    voiced = article.persona_comments.create!(persona_id: create(:persona, voice_model: "tsumugi", voice_credit: "VOICEVOX:春日部つむぎ").slug)
+    allow(Comments::Commenter).to receive(:new).with(article, voiced.persona).and_return(commenter)
+    described_class.perform_now(voiced)
+    expect(voiced.reload.written_for_voice).to be(true)
+  end
+
   it "書いている途中で人物を外しても、頼まれた分は書き上げて残す（戻したときに出せるように）" do
     comment
     persona.update!(enabled: false)

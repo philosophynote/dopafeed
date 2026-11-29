@@ -1,28 +1,24 @@
 module Speech
-  # 断られた・形が不正などは時間を置いても通らず、月の回数も限られるので、自動では再試行しない。押し直しは利用者に任せる
+  # 月の回数が限られるので、待てば通る失敗でも自動では頼み直さない。押し直しは利用者に任せる
   class SynthesizeJob < ApplicationJob
-    ATTEMPTS = 3
-
     queue_as :speech
 
     discard_on ActiveJob::DeserializationError do |job, error|
       Rails.logger.info("[speech] #{job.class.name} discarded: #{error.message}")
     end
 
-    retry_on Client::TransientError, wait: :polynomially_longer, attempts: ATTEMPTS do |job, error|
-      record_failure(job.arguments.first, error.message)
-    end
-
     limits_concurrency key: ->(comment) { comment.id }
 
     def perform(comment)
-      return if comment.speech.attached?
+      return if comment.speech_available?
 
+      # volume を失って DB だけ戻すと、添付の行が残りファイルが無い。外してから作り直す
+      comment.speech.purge if comment.speech.attached?
       wav = Synthesizer.new(comment).call
       comment.speech.attach(io: StringIO.new(wav), filename: "persona-comment-#{comment.id}.wav", content_type: "audio/wav", identify: false)
       comment.update!(speech_failed_at: nil, speech_error: nil)
-    rescue Client::TransientError
-      raise
+    rescue Client::RateLimited
+      self.class.record_failure(comment, "混み合っているか、今月の無償枠を使い切った")
     rescue Client::Error, Synthesizer::NotSpeakable, Wav::Malformed => e
       self.class.record_failure(comment, e.message)
     rescue Budget::Exhausted

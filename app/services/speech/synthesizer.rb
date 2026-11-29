@@ -1,5 +1,6 @@
 module Speech
-  # 無償枠は回数で数えるので、まず全文を 1 回で頼み、長すぎて断られたときだけ割って頼み直す
+  # 無償枠は回数で数えるので、まず全文を 1 回で頼み、長すぎて断られたときだけ割って頼み直す。
+  # 断られたことはコメントに残し、押し直しでは全文を頼まずに割った分から頼む
   class Synthesizer
     class NotSpeakable < StandardError; end
 
@@ -16,18 +17,21 @@ module Speech
       text = comment.body.to_s.strip
       raise NotSpeakable, "声を持たない人物" unless persona.voiced?
       raise NotSpeakable, "本文が無い" if text.empty?
+      # 音源の規約の決まりを付けずに書いた文は、その声で読ませない
+      raise NotSpeakable, "声の決まりなしで書いたコメント" unless comment.written_for_voice?
 
       # 設定の欠けで台帳だけ減っていかないよう、鍵と yml の値は記録の前に読む
       chunk_chars = Dopamine.settings.fetch(:speech).fetch(:chunk_chars)
       client
+      return chunked(persona, text, chunk_chars) if comment.speech_chunked?
+
       begin
         request(persona, text)
       rescue Client::Rejected
-        chunks = split(text, chunk_chars)
-        raise if chunks.one?
+        raise if text.size <= chunk_chars
 
-        budget.ensure_room!(chunks.size)
-        Wav.concat(chunks.map { |chunk| request(persona, chunk) })
+        comment.update!(speech_chunked: true)
+        chunked(persona, text, chunk_chars)
       end
     end
 
@@ -37,6 +41,12 @@ module Speech
 
     def client
       @client ||= Client.new
+    end
+
+    def chunked(persona, text, chunk_chars)
+      chunks = split(text, chunk_chars)
+      budget.ensure_room!(chunks.size)
+      Wav.concat(chunks.map { |chunk| request(persona, chunk) })
     end
 
     def request(persona, text)

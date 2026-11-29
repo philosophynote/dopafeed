@@ -96,6 +96,30 @@ RSpec.describe PersonaComment, "#speech_state" do
     expect(comment.speech_state).to eq(:ready)
   end
 
+  it "失敗を記録した時刻が頼んだ時刻と同じなら failed（同じ押下の失敗）" do
+    at = Time.current
+    comment.update!(speech_requested_at: at, speech_failed_at: at)
+    expect(comment.speech_state).to eq(:failed)
+  end
+
+  it "作っている途中が yml の speech.stale_after_seconds より古ければ failed（押し直せる）。鍵が無ければ generating のまま" do
+    comment.update!(speech_requested_at: 11.minutes.ago)
+    expect(comment.speech_state).to eq(:generating)
+
+    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(speech: { stale_after_seconds: 600 }))
+    expect(comment.speech_state).to eq(:failed)
+    comment.update!(speech_requested_at: 9.minutes.ago)
+    expect(comment.speech_state).to eq(:generating)
+  end
+
+  it "添付の行が残ってファイルが無いなら、頼む前と同じ none（押して作り直せる）" do
+    comment.update!(speech_requested_at: 1.minute.ago)
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+    comment.speech.blob.service.delete(comment.speech.blob.key)
+
+    expect(comment.speech_state).to eq(:none)
+  end
+
   it "頼み直したら（失敗より後に頼んだら）generating に戻る" do
     comment.update!(speech_failed_at: 1.minute.ago, speech_requested_at: Time.current)
     expect(comment.speech_state).to eq(:generating)

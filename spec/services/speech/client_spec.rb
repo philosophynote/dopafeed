@@ -35,8 +35,13 @@ RSpec.describe Speech::Client do
       .to raise_error(an_instance_of(Speech::Client::Error).and(having_attributes(message: "API エラー (HTTP 401)")))
   end
 
-  it "429・500・504 と時間切れ・接続の失敗は TransientError（待てば通る）" do
-    [ 429, 500, 504 ].each do |status|
+  it "429 は RateLimited（無償枠を使い切っても返り、待っても同じ月の内は通らない）" do
+    stub_speech(status: 429, body: "", content_type: "text/plain")
+    expect { described_class.new.speech(model: "tsumugi", voice: nil, input: "x") }.to raise_error(Speech::Client::RateLimited, "API エラー (HTTP 429)")
+  end
+
+  it "408・500・504 と時間切れ・接続の失敗は TransientError（待てば通る）" do
+    [ 408, 500, 504 ].each do |status|
       stub_speech(status: status, body: "", content_type: "text/plain")
       expect { described_class.new.speech(model: "tsumugi", voice: nil, input: "x") }.to raise_error(Speech::Client::TransientError)
     end

@@ -6,9 +6,11 @@ module Speech
     class Error < StandardError; end
     class Rejected < Error; end
     class TransientError < Error; end
+    # 無償枠を使い切ったときも 429 が返り、待っても同じ月の内は通らないので、再試行の対象にしない
+    class RateLimited < Error; end
 
     ENDPOINT = URI("https://api.ai.sakura.ad.jp/v1/audio/speech")
-    TRANSIENT_STATUSES = [ 408, 429 ].freeze
+    TRANSIENT_STATUSES = [ 408 ].freeze
 
     def initialize
       @token = ENV.fetch("SAKURA_AI_TOKEN")
@@ -44,6 +46,7 @@ module Speech
       message = "API エラー (HTTP #{status})"
       return TransientError.new(message) if status >= 500 || TRANSIENT_STATUSES.include?(status)
       return Rejected.new(message) if status == 400
+      return RateLimited.new(message) if status == 429
 
       Error.new(message)
     end

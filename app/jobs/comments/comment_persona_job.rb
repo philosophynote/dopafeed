@@ -16,8 +16,11 @@ module Comments
       # 押し直しで積まれた分も、待っている側が出来上がりを受け取れるよう知らせてから終わる
       return self.class.broadcast(comment) unless comment.writing?
 
-      body = Commenter.new(comment.article, comment.persona).call { |written| self.class.broadcast_written(comment, written) }
-      comment.update!(body:, failed_at: nil, error: nil)
+      persona = comment.persona
+      # 声の決まりは書いた時の人物で付くので、書く前に同じ人物から読んで残す
+      written_for_voice = persona.voiced?
+      body = Commenter.new(comment.article, persona).call { |written| self.class.broadcast_written(comment, written) }
+      comment.update!(body:, written_for_voice:, failed_at: nil, error: nil)
       self.class.broadcast(comment)
     rescue Commenter::TransientError
       # やり直しは頭から書き直すので、待つ間に途中の本文を出したままにしない

@@ -1,6 +1,6 @@
 RSpec.describe Speech::SynthesizeJob, type: :job do
   let(:persona) { create(:persona, voice_model: "tsumugi", voice_credit: "VOICEVOX:春日部つむぎ") }
-  let(:comment) { create(:article).persona_comments.create!(persona_id: persona.slug, body: "まじ神。", speech_requested_at: Time.current) }
+  let(:comment) { create(:article).persona_comments.create!(persona_id: persona.slug, body: "まじ神。", written_for_voice: true, speech_requested_at: Time.current) }
   let(:synthesizer) { instance_double(Speech::Synthesizer) }
 
   before { allow(Speech::Synthesizer).to receive(:new).with(comment).and_return(synthesizer) }
@@ -42,20 +42,40 @@ RSpec.describe Speech::SynthesizeJob, type: :job do
     expect(comment.reload).to have_attributes(speech_error: "今月の上限", speech_state: :failed)
   end
 
-  it "待てば通る失敗は積み直し、その間は作っている途中のまま" do
+  it "待てば通る失敗も自動では積み直さず、理由を残して失敗にする（月の回数を守る）" do
     allow(synthesizer).to receive(:call).and_raise(Speech::Client::TransientError, "接続エラー")
 
-    expect { described_class.perform_now(comment) }.to have_enqueued_job(described_class)
-    expect(comment.reload.speech_state).to eq(:generating)
+    expect { described_class.perform_now(comment) }.not_to have_enqueued_job(described_class)
+    expect(comment.reload).to have_attributes(speech_error: "接続エラー", speech_state: :failed)
   end
 
-  it "待てば通る失敗が続いて回数を使い切ったら、理由を残して失敗にする" do
-    allow(synthesizer).to receive(:call).and_raise(Speech::Client::TransientError, "接続エラー")
+  it "429 は混雑か無償枠の使い切りとして失敗にする" do
+    allow(synthesizer).to receive(:call).and_raise(Speech::Client::RateLimited, "API エラー (HTTP 429)")
 
-    perform_enqueued_jobs { described_class.perform_later(comment) }
+    expect { described_class.perform_now(comment) }.not_to have_enqueued_job(described_class)
+    expect(comment.reload).to have_attributes(speech_error: "混み合っているか、今月の無償枠を使い切った", speech_state: :failed)
+  end
 
-    expect(synthesizer).to have_received(:call).exactly(described_class::ATTEMPTS).times
-    expect(comment.reload).to have_attributes(speech_error: "接続エラー", speech_state: :failed)
+  it "読ませられないコメントや WAV でない応答は、理由を残して失敗にする" do
+    allow(synthesizer).to receive(:call).and_raise(Speech::Synthesizer::NotSpeakable, "声の決まりなしで書いたコメント")
+    described_class.perform_now(comment)
+    expect(comment.reload).to have_attributes(speech_error: "声の決まりなしで書いたコメント", speech_state: :failed)
+
+    comment.update!(speech_requested_at: Time.current)
+    allow(synthesizer).to receive(:call).and_raise(Speech::Wav::Malformed, "WAV ではない")
+    described_class.perform_now(comment)
+    expect(comment.reload).to have_attributes(speech_error: "WAV ではない", speech_state: :failed)
+  end
+
+  it "添付の行だけ残ってファイルが無い（volume を失った）なら、外してから作り直す" do
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+    comment.speech.blob.service.delete(comment.speech.blob.key)
+    allow(synthesizer).to receive(:call).and_return(wav_bytes("\x02\x00"))
+
+    described_class.perform_now(comment)
+
+    expect(comment.reload.speech.download).to eq(wav_bytes("\x02\x00"))
+    expect(ActiveStorage::Blob.count).to eq(1)
   end
 
   it "想定外の例外はクラス名だけを残して失敗にし、上げる" do

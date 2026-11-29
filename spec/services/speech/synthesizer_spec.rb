@@ -1,6 +1,6 @@
 RSpec.describe Speech::Synthesizer do
   let(:persona) { create(:persona, voice_model: "tsumugi", voice_name: "normal", voice_credit: "VOICEVOX:春日部つむぎ") }
-  let(:comment) { create(:article).persona_comments.create!(persona_id: persona.slug, body: body) }
+  let(:comment) { create(:article).persona_comments.create!(persona_id: persona.slug, body: body, written_for_voice: true) }
   let(:body) { "まじ神。SQLite いける。" }
   let(:client) { instance_double(Speech::Client) }
   let(:budget) { Speech::Budget.new(limit: 5) }
@@ -25,6 +25,25 @@ RSpec.describe Speech::Synthesizer do
     allow(client).to receive(:speech).with(hash_including(input: "ける。")).and_return(wav_bytes("\x03\x00"))
 
     expect { expect(synthesize).to eq(wav_bytes("\x01\x00\x02\x00\x03\x00")) }.to change(SpeechCall, :count).by(4)
+    expect(comment.reload).to be_speech_chunked
+  end
+
+  it "前に全文で断られたコメントは、全文を頼まずに割った分から頼む（押し直しで回数を無駄にしない）" do
+    comment.update!(speech_chunked: true)
+    allow(client).to receive(:speech).and_return(wav_bytes("\x01\x00"))
+
+    expect { synthesize }.to change(SpeechCall, :count).by(3)
+    expect(client).not_to have_received(:speech).with(hash_including(input: body))
+  end
+
+  it "割った分の途中で失敗したら、そこで止めて上げる（残りは頼まない）" do
+    comment.update!(speech_chunked: true)
+    allow(client).to receive(:speech).with(hash_including(input: "まじ神。")).and_raise(Speech::Client::TransientError, "接続エラー")
+    allow(client).to receive(:speech).with(hash_including(input: "SQLite い"))
+
+    expect { synthesize }.to raise_error(Speech::Client::TransientError)
+    expect(client).not_to have_received(:speech).with(hash_including(input: "SQLite い"))
+    expect(SpeechCall.count).to eq(1)
   end
 
   it "割っても月の残りが足りなければ、割った分は頼まずに Exhausted" do
@@ -49,6 +68,15 @@ RSpec.describe Speech::Synthesizer do
 
     expect { described_class.new(comment, budget: budget, client: client).call }.to raise_error(Speech::Budget::Exhausted)
     expect(client).not_to have_received(:speech)
+  end
+
+  it "声の決まりなしで書いたコメント（声を入れる前に書いたもの）は、呼ばず台帳も減らさずに NotSpeakable" do
+    comment.update!(written_for_voice: false)
+    allow(client).to receive(:speech)
+
+    expect { synthesize }.to raise_error(Speech::Synthesizer::NotSpeakable)
+    expect(client).not_to have_received(:speech)
+    expect(SpeechCall.count).to eq(0)
   end
 
   it "声を持たない人物や、まだ書き上がっていないコメントは、呼ばず台帳も減らさずに NotSpeakable" do
