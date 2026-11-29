@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { Turbo } from "@hotwired/turbo-rails"
 import { playSpeech } from "controllers/sfx"
 
 // 出来上がりは取得の応答で待つ。Turbo Stream の購読は欄が書いている途中の間しか張っていないので使わない（ADR 0038）
@@ -103,8 +104,9 @@ export default class extends Controller {
 
   async send(method) {
     const token = document.querySelector("meta[name='csrf-token']")?.content
+    let response
     try {
-      return await fetch(this.urlValue, {
+      response = await fetch(this.urlValue, {
         method,
         headers: { Accept: "application/json, audio/wav", "X-CSRF-Token": token },
         credentials: "same-origin",
@@ -113,6 +115,13 @@ export default class extends Controller {
     } catch {
       return null
     }
+    // ログインが切れると、fetch はログイン画面への転送を追って 200 の HTML を受ける。失敗と出すより画面ごと移す
+    if (response.redirected) {
+      this.gone = true
+      Turbo.visit(response.url)
+      return null
+    }
+    return response
   }
 
   show(given) {

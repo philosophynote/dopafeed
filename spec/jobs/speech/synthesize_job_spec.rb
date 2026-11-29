@@ -29,6 +29,18 @@ RSpec.describe Speech::SynthesizeJob, type: :job do
     expect(ActiveStorage::Blob.count).to eq(0)
   end
 
+  it "作っている間に人物のモデルか声が替わったら、前の声の音声は付けない（新しいクレジットで古い声を鳴らさない）" do
+    allow(synthesizer).to receive(:call) do
+      Persona.find(persona.id).update!(voice_name: "sexy")
+      wav_bytes("\x01\x00")
+    end
+
+    perform_enqueued_jobs { described_class.perform_now(comment) }
+
+    expect(ActiveStorage::Blob.count).to eq(0)
+    expect(comment.reload).to have_attributes(speech_state: :none, speech_error: nil)
+  end
+
   it "もう音声があれば作らない（同じコメントで月の回数を二度使わない）" do
     comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
     allow(synthesizer).to receive(:call)

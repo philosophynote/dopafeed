@@ -23,8 +23,8 @@
     </div>
     <% if speakable %>
       <%# クレジットは鳴っている間に必ず見えるよう、再生中の表示に入れる（音源の規約） %>
-      <%# 上限は ⋯ の押せない項目で伝わるので、カードごとには出さない %>
-      <% speech_status = { generating: "声を作っています…", failed: "声を作れませんでした" }[speech_state] %>
+      <%# 上限は ⋯ の押せない項目で伝わるので、カードごとには出さない。上限でも作れなかったことは残す %>
+      <% speech_status = { generating: "声を作っています…", failed: "声を作れませんでした" }[comment.speech_state] %>
       <p class="mt-1 text-xs font-bold text-orange-600" role="status" data-speech-target="status" <%= "hidden" unless speech_status %>><%= speech_status %></p>
     <% end %>
     <% case state %>

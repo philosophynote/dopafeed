@@ -31,8 +31,11 @@ class Persona < ApplicationRecord
 
   private
 
+  # 頼んだ印を残すと、音声だけ消えたコメントが作っている途中に見え、押せないまま stale_after_seconds を待つ
   def purge_speeches
-    PersonaComment.where(persona_id: slug).with_attached_speech.find_each { |comment| comment.speech.purge_later if comment.speech.attached? }
+    comments = PersonaComment.where(persona_id: slug)
+    comments.update_all(speech_requested_at: nil, speech_failed_at: nil, speech_error: nil)
+    comments.with_attached_speech.find_each { |comment| comment.speech.purge_later if comment.speech.attached? }
   end
 
   # 名前は日本語なので slug に起こせない。利用者に見せない内部の鍵なので乱数でよい

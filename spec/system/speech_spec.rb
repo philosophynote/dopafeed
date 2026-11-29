@@ -104,6 +104,27 @@ RSpec.describe "コメントの読み上げ", type: :system do
     expect(card(voiced)).to have_button("声を作り直す")
   end
 
+  it "最後の枠で作れなかったら、上限でも状態の行には「声を作れませんでした」を残し、項目は押せない" do
+    voiced.update!(speech_requested_at: 2.minutes.ago, speech_failed_at: 1.minute.ago, speech_error: "API エラー (HTTP 500)")
+    speech[:monthly_call_limit] = 0
+    sign_in
+    expand("読み上げられる記事")
+
+    expect(card(voiced)).to have_css("[role=status]", text: "声を作れませんでした")
+    card(voiced).find("summary").click
+    expect(card(voiced)).to have_button("今月はもう読み上げられません", disabled: true)
+  end
+
+  it "ログインが切れていたら、押すとログイン画面へ移る" do
+    sign_in
+    expand("読み上げられる記事")
+    card(voiced).find("summary").click
+    page.driver.browser.manage.delete_all_cookies
+    card(voiced).click_button("読み上げる")
+
+    expect(page).to have_current_path(new_session_path)
+  end
+
   it "作っている途中で読み直しても、出来上がりを待ち続け、出来たら「読み上げる」に戻る（押していないので鳴らさない）" do
     voiced.update!(speech_requested_at: Time.current)
     sign_in
