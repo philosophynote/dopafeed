@@ -33,7 +33,7 @@ RSpec.describe "Persona の書き換え", type: :request do
       expect(page).to have_button("保存")
       expect(page).to have_link("やめる", href: personas_path)
       expect(page).to have_text("保存済みのコメントは作り直しません。書き換えは、これからコメントを作る記事から効きます")
-      expect(page.all("input[type=text], textarea").map { |field| field[:required] }).to all(be_present)
+      expect(page.all("input[type=text]:not([name*='voice']), textarea").map { |field| field[:required] }).to all(be_present)
     end
 
     it "保存すると 5 つを書き換えて一覧へ戻す。前後の空白は落とし、slug と有効 / 無効は変えない" do
@@ -53,6 +53,30 @@ RSpec.describe "Persona の書き換え", type: :request do
       expect(page).to have_css("[role=alert]", text: "色は #RRGGBB で指定してください")
       expect(page).to have_no_css("[role=alert]", text: "肩書き")
       expect(persona.reload.name).to eq("織田信長")
+    end
+
+    it "読み上げの声（モデル・声・クレジット）は畳んだ欄で任意に入れられ、空なら声なしに戻る" do
+      get edit_persona_path(persona)
+      expect(page).to have_css("details:not([open]) summary", text: "読み上げの声（任意）")
+      expect(page).to have_field("モデル", visible: :all)
+      expect(page.find_field("モデル", visible: :all)[:required]).to be_nil
+
+      patch persona_path(persona), params: { persona: attrs.merge(voice_model: "tsumugi", voice_name: "normal", voice_credit: "VOICEVOX:春日部つむぎ") }
+      expect(response).to redirect_to(personas_path)
+      expect(persona.reload).to have_attributes(voice_model: "tsumugi", voice_name: "normal", voice_credit: "VOICEVOX:春日部つむぎ")
+      expect(persona).to be_voiced
+
+      patch persona_path(persona), params: { persona: attrs.merge(voice_model: " ", voice_name: "", voice_credit: "") }
+      expect(persona.reload).not_to be_voiced
+    end
+
+    it "モデルだけ入れてクレジットが空なら 422 で、声の欄を開いて赤字を出す" do
+      patch persona_path(persona), params: { persona: attrs.merge(voice_model: "tsumugi", voice_credit: "") }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page).to have_css("details[open]", text: "読み上げの声（任意）")
+      expect(page).to have_css("[role=alert]", text: "声を使うならクレジットを入力してください")
+      expect(persona.reload.voice_model).to be_nil
     end
 
     it "保存済みのコメントは書き換えても変わらない" do

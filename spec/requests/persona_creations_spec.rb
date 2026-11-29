@@ -30,7 +30,7 @@ RSpec.describe "Persona の追加", type: :request do
       expect(page).to have_button("保存")
       expect(page).to have_link("やめる", href: personas_path)
       expect(page).to have_text("足した人物は、これからコメントを作る記事から出ます")
-      expect(page.all("input[type=text], textarea").map { |field| field[:required] }).to all(be_present)
+      expect(page.all("input[type=text]:not([name*='voice']), textarea").map { |field| field[:required] }).to all(be_present)
     end
 
     it "保存すると有効なまま一覧の最後に足して一覧へ戻す。slug・有効 / 無効・並び順は送っても使わない" do

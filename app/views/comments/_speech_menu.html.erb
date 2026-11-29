@@ -1,0 +1,13 @@
+<% labels = { none: "読み上げる", ready: "読み上げる", generating: "声を作っています…", failed: "声を作り直す", exhausted: "今月はもう読み上げられません" } %>
+<details class="relative -mt-2 -mr-2 shrink-0" name="comment-menu" data-controller="row-menu"
+         data-action="pointerdown@document->row-menu#closeOutside focusout->row-menu#closeOnBlur keydown.esc@document->row-menu#escape turbo:before-cache@document->row-menu#close">
+  <summary class="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-full text-xl text-gray-500 [&::-webkit-details-marker]:hidden"
+           aria-label="<%= persona.name %>のコメントの操作" data-row-menu-target="summary">⋯</summary>
+  <div class="absolute top-full right-0 z-10 w-56 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-gray-200">
+    <button type="button" class="flex min-h-11 w-full flex-col items-start justify-center px-4 py-2 text-left disabled:text-gray-400"
+            data-speech-target="button" data-action="speech#toggle row-menu#choose" <%= "disabled" if speech_state == :exhausted %>>
+      <span class="text-sm" data-speech-target="label"><%= labels.fetch(speech_state) %></span>
+      <span class="text-[11px] text-gray-500"><%= persona.voice_credit %></span>
+    </button>
+  </div>
+</details>
