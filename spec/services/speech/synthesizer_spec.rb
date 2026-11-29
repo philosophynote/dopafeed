@@ -5,7 +5,9 @@ RSpec.describe Speech::Synthesizer do
   let(:client) { instance_double(Speech::Client) }
   let(:budget) { Speech::Budget.new(limit: 5) }
 
-  before { allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(speech: { chunk_chars: 8 })) }
+  let(:speech) { { chunk_chars: 8, max_input_chars: 40 } }
+
+  before { allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(speech: speech)) }
 
   def synthesize
     described_class.new(comment, budget: budget, client: client).call
@@ -36,14 +38,14 @@ RSpec.describe Speech::Synthesizer do
     expect(client).not_to have_received(:speech).with(hash_including(input: body))
   end
 
-  it "割った分の途中で失敗したら、そこで止めて上げる（残りは頼まない）" do
+  it "割った分は送る前に本数分を台帳に取り、途中で失敗したらそこで止めて上げる（残りは頼まない）" do
     comment.update!(speech_chunked: true)
     allow(client).to receive(:speech).with(hash_including(input: "まじ神。")).and_raise(Speech::Client::TransientError, "接続エラー")
     allow(client).to receive(:speech).with(hash_including(input: "SQLite い"))
 
     expect { synthesize }.to raise_error(Speech::Client::TransientError)
     expect(client).not_to have_received(:speech).with(hash_including(input: "SQLite い"))
-    expect(SpeechCall.count).to eq(1)
+    expect(SpeechCall.count).to eq(3)
   end
 
   it "割っても月の残りが足りなければ、割った分は頼まずに Exhausted" do
@@ -87,6 +89,15 @@ RSpec.describe Speech::Synthesizer do
     persona.update!(voice_model: "tsumugi")
     comment.update!(body: nil)
     expect { synthesize }.to raise_error(Speech::Synthesizer::NotSpeakable)
+    expect(client).not_to have_received(:speech)
+    expect(SpeechCall.count).to eq(0)
+  end
+
+  it "本文が yml の speech.max_input_chars を超えるなら、呼ばず台帳も減らさずに NotSpeakable（割る本数と Job の長さを抑える）" do
+    comment.update!(body: "あ" * 41)
+    allow(client).to receive(:speech)
+
+    expect { synthesize }.to raise_error(Speech::Synthesizer::NotSpeakable, "本文が長すぎる")
     expect(client).not_to have_received(:speech)
     expect(SpeechCall.count).to eq(0)
   end

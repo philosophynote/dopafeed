@@ -17,6 +17,11 @@ nao の決定（2026-11-29 #217 の計画にスレッドで「OKです とりあ
 - **Active Storage の既定の経路は出さない（`config.active_storage.draw_routes = false`）。** direct upload と Disk への PUT は認証を通らず、出すとログインしていない人がファイルを置ける。音声は認証付きのコントローラから送る
 - **添付の行が残ってファイルが無いとき（volume を失って DB だけ戻したとき）は、頼む前と同じ扱いにする。** 押すと添付を外して作り直す
 
+- **読ませる長さと応答の大きさに上限を置く。** 本文が yml `speech.max_input_chars` を超えるコメントは読ませず、応答が `speech.max_audio_bytes` を超えたら読み切らずに失敗にする。要求全体にも `speech.timeout_seconds` の期限を置く。1 回の Job は最長で (1 + max_input_chars ÷ chunk_chars の切り上げ) × timeout_seconds 走るので、これを Solid Queue の重複実行の錠の期限（`limits_concurrency` の既定 3 分）より短く、`speech.stale_after_seconds` より短く保つ（案 1000 ÷ 250 → 5 × 30 秒 = 150 秒）
+- **割った分は送る前に本数分の台帳を一度に取る。** 1 本ずつ取ると、並んだ二つの Job が途中まで使って両方とも上限で止まる
+- **受けた WAV は 1 本でも fmt と data から組み直す。** RIFF の宣言長が壊れた応答を、長さを信じるデコーダーでも鳴る形にする
+- **作っている間にコメントが消えたら（記事の削除）、付けた音声を消す。** 添付の行には外部キーが無く、消えずに残る
+
 ## 採らなかった案
 - **書き上がったら自動で声を作る**: ⋯ からすぐ鳴るが、無償枠（月 50 リクエスト）を聴かないコメントに使う
 - **音声を SQLite の BLOB に入れる**: 1 件 2〜4MB で DB と Litestream の控えが膨らむ

@@ -1,12 +1,11 @@
 module Speech
-  # 割って作った音声を 1 本で保存・再生するため、PCM の data 部だけをつなぐ。形式が揃っていなければ音が崩れるのでつながない
+  # 割って作った音声を 1 本で保存・再生するため、PCM の data 部だけをつなぐ。形式が揃っていなければ音が崩れるのでつながない。
+  # 1 本でも組み直すのは、RIFF の宣言長が壊れた応答を、長さを信じるデコーダーでも鳴る形にするため
   module Wav
     class Malformed < StandardError; end
 
     def self.concat(wavs)
       parsed = wavs.map { |wav| parse(wav) }
-      return wavs.first if wavs.one?
-
       fmt = parsed.first.fetch(:fmt)
       raise Malformed, "WAV の形式が揃っていない" unless parsed.all? { |part| part.fetch(:fmt) == fmt }
 

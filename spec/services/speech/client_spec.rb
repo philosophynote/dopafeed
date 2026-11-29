@@ -3,7 +3,9 @@ RSpec.describe Speech::Client do
   let(:wav) { wav_bytes("\x01\x00") }
 
   around { |example| with_env("SAKURA_AI_TOKEN" => "uuid:secret") { example.run } }
-  before { allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(speech: { timeout_seconds: 30 })) }
+  let(:speech) { { timeout_seconds: 30, max_audio_bytes: 1_000 } }
+
+  before { allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(speech: speech)) }
 
   def stub_speech(status: 200, body: wav, content_type: "audio/wav")
     stub_request(:post, endpoint).with { |req| @request = req }.to_return(status: status, body: body, headers: { "Content-Type" => content_type })
@@ -50,6 +52,21 @@ RSpec.describe Speech::Client do
     expect { described_class.new.speech(model: "tsumugi", voice: nil, input: "x") }.to raise_error(Speech::Client::TransientError, "接続エラー (タイムアウト)")
     stub_request(:post, endpoint).to_raise(Errno::ECONNREFUSED)
     expect { described_class.new.speech(model: "tsumugi", voice: nil, input: "x") }.to raise_error(Speech::Client::TransientError, "接続エラー")
+  end
+
+  it "応答が yml の speech.max_audio_bytes を超えたら読み切らずに Error（音声として保存しない）" do
+    stub_speech(body: wav_bytes("\x01\x00" * 600))
+    expect { described_class.new.speech(model: "tsumugi", voice: nil, input: "x") }.to raise_error(Speech::Client::Error, "応答が大きすぎる")
+  end
+
+  it "少しずつ届き続けても、要求全体が speech.timeout_seconds を超えたら打ち切って TransientError" do
+    speech[:timeout_seconds] = 0.2
+    stub_request(:post, endpoint).to_return do
+      sleep(1)
+      { status: 200, body: wav }
+    end
+
+    expect { described_class.new.speech(model: "tsumugi", voice: nil, input: "x") }.to raise_error(Speech::Client::TransientError, "接続エラー (時間切れ)")
   end
 
   it "待ち時間は yml の speech.timeout_seconds" do

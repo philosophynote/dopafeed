@@ -17,6 +17,18 @@ RSpec.describe Speech::SynthesizeJob, type: :job do
     expect(comment).to have_attributes(speech_failed_at: nil, speech_error: nil, speech_state: :ready)
   end
 
+  it "作っている間にコメントが消えたら（記事の削除）、付けた音声を消して残さない" do
+    allow(synthesizer).to receive(:call) do
+      PersonaComment.where(id: comment.id).delete_all
+      wav_bytes("\x01\x00")
+    end
+
+    perform_enqueued_jobs { described_class.perform_now(comment) }
+
+    expect(ActiveStorage::Attachment.count).to eq(0)
+    expect(ActiveStorage::Blob.count).to eq(0)
+  end
+
   it "もう音声があれば作らない（同じコメントで月の回数を二度使わない）" do
     comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
     allow(synthesizer).to receive(:call)

@@ -21,7 +21,11 @@ module Speech
       raise NotSpeakable, "声の決まりなしで書いたコメント" unless comment.written_for_voice?
 
       # 設定の欠けで台帳だけ減っていかないよう、鍵と yml の値は記録の前に読む
-      chunk_chars = Dopamine.settings.fetch(:speech).fetch(:chunk_chars)
+      settings = Dopamine.settings.fetch(:speech)
+      chunk_chars = settings.fetch(:chunk_chars)
+      # 割る本数を抑え、Job が重複実行の錠の期限より長く走らないようにする
+      raise NotSpeakable, "本文が長すぎる" if text.size > settings.fetch(:max_input_chars)
+
       client
       return chunked(persona, text, chunk_chars) if comment.speech_chunked?
 
@@ -45,14 +49,17 @@ module Speech
 
     def chunked(persona, text, chunk_chars)
       chunks = split(text, chunk_chars)
-      budget.ensure_room!(chunks.size)
-      Wav.concat(chunks.map { |chunk| request(persona, chunk) })
+      budget.reserve!(model: persona.voice_model, count: chunks.size)
+      Wav.concat(chunks.map { |chunk| speak(persona, chunk) })
     end
 
     def request(persona, text)
       budget.record!(model: persona.voice_model)
-      wav = client.speech(model: persona.voice_model, voice: persona.voice_name, input: text)
-      Wav.concat([ wav ])
+      Wav.concat([ speak(persona, text) ])
+    end
+
+    def speak(persona, text)
+      client.speech(model: persona.voice_model, voice: persona.voice_name, input: text)
     end
 
     # 文の途中で切ると抑揚が崩れるので文の切れ目で詰め、1 文が長すぎるときだけ字数で切る

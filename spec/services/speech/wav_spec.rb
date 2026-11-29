@@ -4,6 +4,13 @@ RSpec.describe Speech::Wav do
     expect(described_class.concat([ wav ])).to eq(wav)
   end
 
+  it "RIFF の宣言長が壊れた 1 本は、fmt と data から組み直して宣言長を正す（長さを信じるデコーダーでも鳴る）" do
+    wav = wav_bytes("\x01\x00\x02\x00")
+    broken = wav.dup.tap { |bytes| bytes[4, 4] = [ 0 ].pack("V") }
+
+    expect(described_class.concat([ broken ])).to eq(wav)
+  end
+
   it "同じ形式の WAV は音声の部分を順につなぎ、長さを書き直した 1 本にする" do
     joined = described_class.concat([ wav_bytes("\x01\x00"), wav_bytes("\x02\x00\x03\x00") ])
 

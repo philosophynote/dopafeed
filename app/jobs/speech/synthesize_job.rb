@@ -15,7 +15,12 @@ module Speech
       # volume を失って DB だけ戻すと、添付の行が残りファイルが無い。外してから作り直す
       comment.speech.purge if comment.speech.attached?
       wav = Synthesizer.new(comment).call
-      comment.speech.attach(io: StringIO.new(wav), filename: "persona-comment-#{comment.id}.wav", content_type: "audio/wav", identify: false)
+      # 音声の解析（ffprobe）は使わず、本番の箱にも無いので、解析済みとして付ける
+      comment.speech.attach(io: StringIO.new(wav), filename: "persona-comment-#{comment.id}.wav", content_type: "audio/wav",
+                            identify: false, metadata: { analyzed: true })
+      # 作っている間に記事ごと消えると、添付は外部キーで消えない行とファイルになって残る
+      return comment.speech.purge_later unless PersonaComment.exists?(comment.id)
+
       comment.update!(speech_failed_at: nil, speech_error: nil)
     rescue Client::RateLimited
       self.class.record_failure(comment, "混み合っているか、今月の無償枠を使い切った")

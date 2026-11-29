@@ -29,6 +29,14 @@ RSpec.describe Speech::Budget do
     end
   end
 
+  it "reserve! は本数分を一度に台帳へ書き、残りが足りなければ 1 行も書かずに Exhausted（並んだ Job が途中まで使って止まらない）" do
+    budget = described_class.new(limit: 3)
+    budget.record!(model: "tsumugi")
+
+    expect { expect { budget.reserve!(model: "tsumugi", count: 3) }.to raise_error(Speech::Budget::Exhausted) }.not_to change(SpeechCall, :count)
+    expect { budget.reserve!(model: "tsumugi", count: 2) }.to change(SpeechCall, :count).by(2)
+  end
+
   it "ensure_room! は残りが足りなければ台帳を減らさず Exhausted" do
     budget = described_class.new(limit: 2)
     budget.record!(model: "tsumugi")
