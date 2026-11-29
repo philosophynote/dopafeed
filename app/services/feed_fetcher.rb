@@ -36,10 +36,12 @@ class FeedFetcher
   # 本番は queue が別 DB なので、Job を積めなければ記事も戻さないと次の取得で拾い直せない。
   # enqueue_after_transaction_commit を有効にすると、このロールバックが効かなくなる。
   def import(parsed)
+    cutoff = stale_before
     parsed.entries.count do |entry|
       title = entry.title.to_s.strip
       url = entry.url.to_s.strip
       next false if title.blank? || !url.start_with?("http://", "https://")
+      next false if cutoff && entry.published && entry.published < cutoff
 
       guid = entry.entry_id.presence || url
       next false if feed.articles.exists?(guid: guid) || Article.exists?(url: url) || purged?(guid, url)
@@ -52,6 +54,13 @@ class FeedFetcher
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
       false
     end
+  end
+
+  # 未読の自動削除と同じ日数を使う。取り込んだ時点で既に消す頃合いの記事は、一覧を埋めて本文取得を流すだけになる。
+  # 弾いた項目に目印は付けない。毎回同じ判定で弾かれるので、付けると表が膨らむだけになる。
+  def stale_before
+    days = Dopamine.settings.dig(:retention, :unread_days)
+    days && Time.current - days.days
   end
 
   def purged?(guid, url)
