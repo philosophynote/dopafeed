@@ -103,10 +103,12 @@ RSpec.describe PersonaComment, "#speech_state" do
   end
 
   it "作っている途中が yml の speech.stale_after_seconds より古ければ failed（押し直せる）。鍵が無ければ generating のまま" do
+    settings = Dopamine.settings
     comment.update!(speech_requested_at: 11.minutes.ago)
+    allow(Dopamine).to receive(:settings).and_return(settings.merge(speech: settings[:speech].except(:stale_after_seconds)))
     expect(comment.speech_state).to eq(:generating)
 
-    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.merge(speech: { stale_after_seconds: 600 }))
+    allow(Dopamine).to receive(:settings).and_return(settings.merge(speech: settings[:speech].merge(stale_after_seconds: 600)))
     expect(comment.speech_state).to eq(:failed)
     comment.update!(speech_requested_at: 9.minutes.ago)
     expect(comment.speech_state).to eq(:generating)
