@@ -54,3 +54,4 @@ shared:
     timeout_seconds: 30
     monthly_call_limit: 50 # 無償プランの月の枠
     stale_after_seconds: 300 # 任意。作っている途中がこれより古ければ押し直せる
+    poll_interval_ms: 1500 # 読み上げの出来上がりを画面が確かめに行く間隔
