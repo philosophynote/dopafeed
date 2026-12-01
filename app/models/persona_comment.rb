@@ -3,6 +3,8 @@ class PersonaComment < ApplicationRecord
   # 外した人のコメントも戻したときにまた出せるよう、人物の表とは外部キーで結ばず slug で引く
   belongs_to :persona, primary_key: :slug, inverse_of: false
 
+  has_one_attached :speech
+
   validates :body, presence: true, allow_nil: true
 
   scope :by_enabled_personas, -> { joins(:persona).where(personas: { enabled: true }) }
@@ -49,6 +51,36 @@ class PersonaComment < ApplicationRecord
   def stale?
     after = Dopamine.settings.dig(:comments, :stale_after_seconds)
     after.present? && updated_at.present? && updated_at < after.seconds.ago
+  end
+
+  # 頼み直しは失敗の記録を消さずに頼んだ時刻を進めるので、新しい方で決める。
+  # 添付の行が残ってファイルが無い（volume を失って DB だけ戻した）ときは、頼む前と同じく押せるようにする
+  def speech_state
+    return :ready if speech_available?
+    return :none if speech_requested_at.nil? || speech.attached?
+    return :failed if speech_failed_at && speech_failed_at >= speech_requested_at
+    return :failed if speech_stale?
+
+    :generating
+  end
+
+  def speech_available?
+    speech.attached? && speech.blob.service.exist?(speech.blob.key)
+  end
+
+  # Job が失敗を記録する前に止まると、作っている途中のまま押せなくなる。鍵が無ければ扱いを変えない
+  def speech_stale?
+    after = Dopamine.settings.dig(:speech, :stale_after_seconds)
+    after.present? && speech_requested_at < after.seconds.ago
+  end
+
+  # 記事は SQL で消すので、コメントの行が外部キーで消えても Active Storage の行とファイルは残る。
+  # 添付の行は消す記事と同じトランザクションで消し、ファイルを消す Job はコミットの後に積むよう blob の id を返す
+  def self.detach_speeches(article_ids)
+    attachments = ActiveStorage::Attachment.where(name: "speech", record_type: name, record_id: where(article_id: article_ids).select(:id))
+    blob_ids = attachments.pluck(:blob_id)
+    attachments.delete_all
+    blob_ids
   end
 
   def written? = state == :written

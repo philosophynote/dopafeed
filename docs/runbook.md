@@ -425,6 +425,19 @@ bin/rails runner 'p Reading.where.not(tier: [ nil, *Dopamine.rarity_names ]).plu
 - 止める: `config/dopamine.yml` の `retention` の鍵を消してデプロイする（鍵の無い区分は消さない）
 - 誤って消えた: 1-c の時刻指定の復元（72 時間まで）。目印だけ消しても記事は戻らない（次の取得で、まだフィードに載っている項目だけが新着として入り直す）
 
+## 2-k. 読み上げのトークン（さくらの AI Engine、ADR 0038）
+
+声を持つ人物（personas の `voice_model` と `voice_credit` を入れた人）のコメントを読み上げるのに要る。`config/dopamine.yml` に `speech` の節（`chunk_chars`・`timeout_seconds`・`monthly_call_limit`）が無い間は、トークンがあっても声は作らない。
+
+1. さくらのクラウドのコントロールパネルで AI Engine を始め、プランを選ぶ（電話認証とクレジットカードの登録が要る）
+2. 「利用可能なモデル」で使う声（春日部つむぎなど）の利用規約に同意し、`model` と `voice` の値を控える（人物の欄に入れる）
+3. 「アカウントトークン」で発行する（`<UUID>:<シークレット>`。再表示できない）。`EDITOR="zed --wait" bin/rails credentials:edit` で `sakura_ai:` の下に `token: "..."` として入れ、`.kamal/secrets` に 1 行足す。2-i と同じく、**config/deploy.yml の env.secret にこの名前が入る PR のブランチに、この 1 行と鍵を入れた credentials をコミットしてからマージする**（無いまま main に入ると、自動デプロイが `Secret 'SAKURA_AI_TOKEN' not found` で止まる）:
+```sh
+SAKURA_AI_TOKEN=$(bin/rails credentials:fetch sakura_ai.token)
+```
+
+今月の回数は `bin/rails runner 'puts SpeechCall.where(created_at: Time.current.all_month).count'`、さくら側の数はコントロールパネルの「利用量」。失敗の理由は `PersonaComment.where.not(speech_error: nil).pluck(:id, :speech_error)`。`混み合っているか、今月の無償枠を使い切った` は 429（無償枠を超えるとさくらが返す）。声の決まりを付ける前に書いたコメント（`written_for_voice` が false）は読み上げない。
+
 ## 3. よく使う
 ```sh
 kamal logs            # tail

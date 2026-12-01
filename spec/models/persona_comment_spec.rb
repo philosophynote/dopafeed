@@ -79,3 +79,58 @@ RSpec.describe PersonaComment do
     end
   end
 end
+
+RSpec.describe PersonaComment, "#speech_state" do
+  let(:comment) { create(:article).persona_comments.create!(persona_id: create(:persona).slug, body: "本文") }
+
+  it "頼む前は none、頼んだら generating、失敗なら failed、音声があれば ready" do
+    expect(comment.speech_state).to eq(:none)
+
+    comment.update!(speech_requested_at: Time.current)
+    expect(comment.speech_state).to eq(:generating)
+
+    comment.update!(speech_failed_at: Time.current, speech_error: "接続エラー")
+    expect(comment.speech_state).to eq(:failed)
+
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+    expect(comment.speech_state).to eq(:ready)
+  end
+
+  it "失敗を記録した時刻が頼んだ時刻と同じなら failed（同じ押下の失敗）" do
+    at = Time.current
+    comment.update!(speech_requested_at: at, speech_failed_at: at)
+    expect(comment.speech_state).to eq(:failed)
+  end
+
+  it "作っている途中が yml の speech.stale_after_seconds より古ければ failed（押し直せる）。鍵が無ければ generating のまま" do
+    settings = Dopamine.settings
+    comment.update!(speech_requested_at: 11.minutes.ago)
+    allow(Dopamine).to receive(:settings).and_return(settings.merge(speech: settings[:speech].except(:stale_after_seconds)))
+    expect(comment.speech_state).to eq(:generating)
+
+    allow(Dopamine).to receive(:settings).and_return(settings.merge(speech: settings[:speech].merge(stale_after_seconds: 600)))
+    expect(comment.speech_state).to eq(:failed)
+    comment.update!(speech_requested_at: 9.minutes.ago)
+    expect(comment.speech_state).to eq(:generating)
+  end
+
+  it "添付の行が残ってファイルが無いなら、頼む前と同じ none（押して作り直せる）" do
+    comment.update!(speech_requested_at: 1.minute.ago)
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+    comment.speech.blob.service.delete(comment.speech.blob.key)
+
+    expect(comment.speech_state).to eq(:none)
+  end
+
+  it "頼み直したら（失敗より後に頼んだら）generating に戻る" do
+    comment.update!(speech_failed_at: 1.minute.ago, speech_requested_at: Time.current)
+    expect(comment.speech_state).to eq(:generating)
+  end
+
+  it "記事を消すと音声も消す（ファイルを残さない）" do
+    comment.speech.attach(io: StringIO.new(wav_bytes("\x01\x00")), filename: "speech.wav", content_type: "audio/wav")
+
+    expect { perform_enqueued_jobs { comment.article.destroy! } }.to change(ActiveStorage::Blob, :count).by(-1)
+    expect(ActiveStorage::Attachment.count).to eq(0)
+  end
+end

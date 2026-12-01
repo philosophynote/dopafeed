@@ -2,7 +2,7 @@ class Article < ApplicationRecord
   belongs_to :feed
   has_one :reading, dependent: :destroy
   has_one :judgment, class_name: "ArticleJudgment", dependent: :destroy
-  has_many :persona_comments, dependent: :delete_all
+  has_many :persona_comments, dependent: :destroy
 
   validates :title, presence: true
   # URL はリンクの href に使うので、javascript: などを通さない。

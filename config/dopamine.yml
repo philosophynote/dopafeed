@@ -47,3 +47,10 @@ shared:
     model: jev-latest
     input_chars: 20000
     timeout_seconds: 30
+  speech:
+    chunk_chars: 250 # 全文で断られたときに 1 回に送る最大の字数
+    max_input_chars: 1000 # これより長いコメントは読ませない（さくらの input 上限も 1000）
+    max_audio_bytes: 16000000 # 1 本の応答の上限（24kHz モノラルで約 5 分）
+    timeout_seconds: 30
+    monthly_call_limit: 50 # 無償プランの月の枠
+    stale_after_seconds: 300 # 任意。作っている途中がこれより古ければ押し直せる
