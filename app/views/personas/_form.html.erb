@@ -26,6 +26,25 @@
     <%= form.text_area :system_prompt, required: true, rows: 14, class: "#{field_class} py-2 leading-relaxed", aria: { invalid: persona.errors.include?(:system_prompt) } %>
     <%= persona_error(persona, :system_prompt) %>
   </div>
+  <details class="rounded-xl border border-gray-200 bg-white px-3" <%= "open" if persona.voiced? || persona.errors.include?(:voice_credit) %>>
+    <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold">読み上げの声（任意）</summary>
+    <div class="space-y-4 pb-3">
+      <p class="text-xs text-gray-500">さくらの AI Engine のコントロールパネル「利用可能なモデル」で規約に同意した声の値を入れると、この人のコメントを ⋯ から読み上げられます。空なら読み上げません</p>
+      <div class="space-y-1">
+        <%= form.label :voice_model, "モデル", class: "block text-sm font-semibold" %>
+        <%= form.text_field :voice_model, class: field_class, autocapitalize: "off", spellcheck: false %>
+      </div>
+      <div class="space-y-1">
+        <%= form.label :voice_name, "声", class: "block text-sm font-semibold" %>
+        <%= form.text_field :voice_name, class: field_class, autocapitalize: "off", spellcheck: false, placeholder: "空ならモデルの既定" %>
+      </div>
+      <div class="space-y-1">
+        <%= form.label :voice_credit, "クレジット", class: "block text-sm font-semibold" %>
+        <%= form.text_field :voice_credit, class: field_class, placeholder: "VOICEVOX:春日部つむぎ", aria: { invalid: persona.errors.include?(:voice_credit) } %>
+        <%= persona_error(persona, :voice_credit) %>
+      </div>
+    </div>
+  </details>
   <div class="flex gap-2">
     <%= form.submit "保存", class: "min-h-11 flex-1 rounded-xl bg-orange-500 px-4 font-bold text-white disabled:opacity-50" %>
     <%= link_to "やめる", personas_path, class: "flex min-h-11 flex-1 items-center justify-center rounded-xl bg-gray-100 px-4 text-sm" %>

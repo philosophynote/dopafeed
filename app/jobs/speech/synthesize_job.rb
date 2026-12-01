@@ -14,7 +14,11 @@ module Speech
 
       # volume を失って DB だけ戻すと、添付の行が残りファイルが無い。外してから作り直す
       comment.speech.purge if comment.speech.attached?
+      voice = voice_of(comment.persona)
       wav = Synthesizer.new(comment).call
+      # 待っている間に声を替えると、替えたときの消去は付ける前で空振りする。古い声に新しいクレジットを添えて鳴らさない
+      return unless voice_of(Persona.find_by(slug: comment.persona_id)) == voice
+
       # 音声の解析（ffprobe）は使わず、本番の箱にも無いので、解析済みとして付ける
       comment.speech.attach(io: StringIO.new(wav), filename: "persona-comment-#{comment.id}.wav", content_type: "audio/wav",
                             identify: false, metadata: { analyzed: true })
@@ -32,6 +36,10 @@ module Speech
       # 例外の文面は SQL や要求を含みうるので、クラス名だけを残す
       self.class.record_failure(comment, "予期しない失敗 (#{e.class.name.demodulize})")
       raise
+    end
+
+    def voice_of(persona)
+      persona && [ persona.voice_model, persona.voice_name ]
     end
 
     def self.record_failure(comment, message)

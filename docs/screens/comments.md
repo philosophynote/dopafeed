@@ -10,6 +10,7 @@
 3. 未開封状態: 「? ? ?」「この記事に、誰が口を出すか」「8 人の中から 3 人がランダムに現れます」、ボタン「コメントを見る」（人数は有効な人物の数と `comments.personas_shown`。有効が personas_shown 以下なら「2 人全員が現れます」）
 4. 開封状態: 3 人分のカード（イニシャルの丸アイコン・名前・「AI」バッジ・肩書き・本文）、ボタン「別の 3 人を見る」。カードは人ごとに「書いています…」→ 本文、失敗なら「口を出せませんでした」と「もう一度」（今日の上限に達していれば「今日はもう口を出せません」）
 5. 注記「人物は AI による架空のキャラクターです。本人の発言ではありません」（固定。必ず出す）
+6. 読み上げ（#217、ADR 0038）: 声を持つ人（personas の `voice_model` と `voice_credit`）の書き上がったカードにだけ、名前の右に ⋯。中に「読み上げる」と、その下に小さくクレジット（例「VOICEVOX:春日部つむぎ」）。肩書きの下に状態の行（「声を作っています…」「再生中 · VOICEVOX:春日部つむぎ」「声を作れませんでした」。「今月はもう読み上げられません」は押した後だけ出し、開いたときは ⋯ の押せない項目で伝える）。他の人のカードには何も足さない
 
 ## 遷移
 - Main の広げた欄（要約の下）に「コメント」の欄を出し、その場で開く（行を広げる ADR 0019 に合わせ、別画面へ移らない）。yml の `comments.*` の鍵が揃うまでは欄ごと出さない
@@ -41,7 +42,26 @@
 - Given 保存済みのコメントが外した人の分だけ When 開く Then 未生成と同じく「コメントを見る」を出し、押すと今の有効な人から選んで作る
 - Given 有効な人物が 0 人 When 記事を広げる Then コメントの欄を出さない（鍵の欠けと同じ。直に叩けば 404）
 
+### 読み上げ（#217、ADR 0038）
+- Given 声を持つ人と持たない人のコメントが書き上がっている When 欄を見る Then 声を持つ人のカードにだけ ⋯ があり、クレジットは ⋯ を開くまで出ない
+- Given 音声の無いコメント When ⋯ の「読み上げる」 Then 状態の行に「声を作っています…」が出て `Speech::SynthesizeJob` が 1 本積まれる。出来上がると押し直さずにそのまま鳴り、状態の行が「再生中 · VOICEVOX:春日部つむぎ」になる（鳴らすのは効果音と同じ Web Audio で、消音スイッチに従う。効果音のオン・オフには関わらない）
+- Given 再生中 When ⋯ の「止める」 Then 止まり、状態の行が消える。鳴り終えたときも消える
+- Given 音声のあるコメント When 「読み上げる」 Then API を呼ばずにすぐ鳴る（今月の上限に達していても聴ける）
+- Given 作れなかった When 画面を見る（開き直しても） Then 状態の行に「声を作れませんでした」、⋯ の項目は「声を作り直す」。押すと頼み直す
+- Given 作っている途中のコメント When 読み直す・戻る Then 状態の行は「声を作っています…」のまま出来上がりを待ち、出来たら項目が「読み上げる」に戻る（押していないので鳴らさない）。`speech.stale_after_seconds` を過ぎても出来なければ「声を作れませんでした」
+- Given 再生中 When 別の画面へ移る Then 音は止まり、作っている途中の待ちもやめる。戻ったときに「止める」は出ない
+- Given ログインが切れている When 「読み上げる」を押す（作っている途中の待ちでも） Then ログイン画面へ移る（「声を作れませんでした」とは出さない）
+- Given 作れなかったコメントで、今月の上限にも達している When 開き直す Then 状態の行は「声を作れませんでした」、⋯ の項目は「今月はもう読み上げられません」で押せない
+- Given 今月の上限（`speech.monthly_call_limit`）に達し、音声の無いコメント When ⋯ を開く Then 項目は「今月はもう読み上げられません」で押せない
+- Given 二度押し When 「読み上げる」を続けて押す Then Job は 1 本だけ
+- Given 声の決まり（app/services/comments/prompts/voiced_rules.txt）を付けずに書いたコメント（声を入れる前のもの）、または本文が `speech.max_input_chars` を超えるコメント When 欄を見る Then ⋯ を出さず、直に叩いても 404
+- Given ⋯ を開く Then ⋯ と「読み上げる」は高さ 44px 以上、横スクロールは出ない
+- Given yml の `speech.*` の鍵が欠けている When 欄を見る Then ⋯ を出さない
+- Given 未ログイン When 音声の取得か頼み Then ログイン画面へ。音声は認証付きのコントローラだけが渡し、Active Storage の既定の経路は出さない
+- Given 390×844 When ⋯ を開く Then 横スクロールがなく、⋯ と項目は 44px 以上
+
 ## 使う設定の鍵
+読み上げ（任意。全部揃うまで ⋯ を出さない）: `speech.chunk_chars`, `speech.max_input_chars`, `speech.max_audio_bytes`, `speech.timeout_seconds`, `speech.monthly_call_limit`, `speech.poll_interval_ms`, `speech.stale_after_seconds`（画面が出来上がりを待ち続けないよう、画面を出すには必須）
 dopamine.yml: `comments.personas_shown`, `comments.model`, `comments.max_tokens`, `comments.timeout_seconds`, `comments.stale_after_seconds`（任意。無ければ止まった枠を失敗に倒さない）, `comments.stream_interval_ms`, `claude.daily_call_limit`（要約と共用）, `claude.summary_input_chars`（ADR 0029）
 personas の表（ADR 0033）: 有効な人物の全件。列は `slug`（英小文字とハイフン、`persona_comments.persona_id` が指す）・`name`・`title`・`color`（#RRGGBB）・`description`・`system_prompt`・`enabled`・`position`（並び順）
 - 初期値は db/seeds/personas.yml。表が空のときだけ migration と db:seed が入れ、以後の正は表
@@ -50,6 +70,7 @@ personas の表（ADR 0033）: 有効な人物の全件。列は `slug`（英小
 
 ## 外部 API
 あり。xAI の Grok 4.3（RubyLLM、`Comments::Commenter`。ADR 0029・0034）。1 人 1 要求。VCR カセット: `comments/ok.yml`（手書き）
+読み上げはさくらの AI Engine の音声合成（`Speech::Client`、ADR 0038）。押したときに 1 回（長すぎて断られたら割って数回）。テストは WebMock
 
 ## 決まったこと（旧・未決）
 1. 出す人の分だけを人物ごとに 1 回ずつ作り、記事 × 人物で保存する（ADR 0034。ADR 0029 の「初回で全員分を 1 回で」を改めた）

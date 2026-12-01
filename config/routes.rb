@@ -31,6 +31,9 @@ Rails.application.routes.draw do
       post :retry
     end
   end
+  resources :persona_comments, only: [] do
+    resource :speech, only: %i[show create]
+  end
   resources :readings, only: [] do
     post :start, on: :member
     post :advance, on: :member

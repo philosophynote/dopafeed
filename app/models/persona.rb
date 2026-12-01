@@ -22,11 +22,21 @@ class Persona < ApplicationRecord
   # 音源の規約がクレジットの表記を求めるので、出せる表記の無い声は持たせない
   validates :voice_credit, presence: true, if: :voice_model?
 
+  # 作った音声は人物の今のクレジットを添えて鳴らすので、別の声で作った音声を残すと鳴る声と表記が食い違う
+  after_update_commit :purge_speeches, if: -> { saved_change_to_voice_model? || saved_change_to_voice_name? }
+
   def voiced?
     voice_model.present? && voice_credit.present?
   end
 
   private
+
+  # 頼んだ印を残すと、音声だけ消えたコメントが作っている途中に見え、押せないまま stale_after_seconds を待つ
+  def purge_speeches
+    comments = PersonaComment.where(persona_id: slug)
+    comments.update_all(speech_requested_at: nil, speech_failed_at: nil, speech_error: nil)
+    comments.with_attached_speech.find_each { |comment| comment.speech.purge_later if comment.speech.attached? }
+  end
 
   # 名前は日本語なので slug に起こせない。利用者に見せない内部の鍵なので乱数でよい
   def assign_slug

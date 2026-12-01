@@ -56,6 +56,27 @@ for (const type of [ "pointerup", "touchend", "click", "keydown" ]) {
   document.addEventListener(type, unlock, { capture: true, passive: true })
 }
 
+// 読み上げは押した操作への応答なので、効果音のオン・オフに関わらず鳴らす。同じ AudioContext を使い、消音スイッチに従わせる（ADR 0038）。
+// 文字起こしの試験では音を出さず、効果音と同じ記録に名前を残す。止めるまで鳴り続けている扱いにして、再生中の表示を確かめられるようにする
+export async function playSpeech(audio) {
+  if (recording()) {
+    record("speech")
+    return { stop: () => record("speech-stop"), ended: new Promise(() => {}) }
+  }
+  if (!context) throw new Error("AudioContext が無い")
+  // 待っている間に iOS が context を止めることがある（画面を離れた・着信）。起こせなければ鳴らない start より、失敗を見せる
+  if (context.state !== "running") await context.resume().catch(() => {})
+  if (context.state !== "running") throw new Error("AudioContext を起こせない")
+
+  const buffer = await context.decodeAudioData(audio)
+  const source = context.createBufferSource()
+  source.buffer = buffer
+  source.connect(context.destination)
+  const ended = new Promise((resolve) => source.addEventListener("ended", resolve, { once: true }))
+  source.start()
+  return { stop: () => { try { source.stop() } catch { /* 鳴り終えた後の stop は投げる */ } }, ended }
+}
+
 // 高さ（level）は名前の列と別に残す。名前の列に混ぜると、level を渡すだけの音の検査がみな書き換わる
 function record(cue, level) {
   try {

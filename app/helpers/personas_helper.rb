@@ -18,7 +18,8 @@ module PersonasHelper
     title: "肩書きを入力してください",
     color: "色は #RRGGBB で指定してください",
     description: "ひとこと紹介を入力してください",
-    system_prompt: "口調の指示を入力してください"
+    system_prompt: "口調の指示を入力してください",
+    voice_credit: "声を使うならクレジットを入力してください"
   }.freeze
 
   def persona_error(persona, attribute)

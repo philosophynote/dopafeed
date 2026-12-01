@@ -36,6 +36,6 @@ class PersonasController < ApplicationController
   end
 
   def persona_params
-    params.expect(persona: %i[name title color description system_prompt])
+    params.expect(persona: %i[name title color description system_prompt voice_model voice_name voice_credit])
   end
 end

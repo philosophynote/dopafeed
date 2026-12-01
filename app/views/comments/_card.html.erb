@@ -1,13 +1,32 @@
 <% persona = comment.persona %>
 <% state = comment.state %>
-<li id="<%= dom_id(comment) %>" class="flex gap-3 rounded-lg bg-white p-3" data-persona-id="<%= persona.slug %>" data-state="<%= state %>">
+<% speakable = state == :written && speakable?(comment) %>
+<% speech_state = speech_menu_state(comment) if speakable %>
+<%= tag.li id: dom_id(comment), class: "flex gap-3 rounded-lg bg-white p-3", data: {
+      persona_id: persona.slug, state: state,
+      **(speakable ? { controller: "speech", speech_url_value: persona_comment_speech_path(comment), speech_state_value: speech_state,
+                       speech_interval_value: Dopamine.settings.dig(:speech, :poll_interval_ms), speech_credit_value: persona.voice_credit } : {})
+    } do %>
   <span class="flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
         style="background-color: <%= persona.color %>" aria-hidden="true"><%= persona.name.first %></span>
   <div class="min-w-0 flex-1">
-    <p class="flex flex-wrap items-center gap-1 text-sm font-bold text-gray-900">
-      <%= persona.name %><span class="rounded bg-gray-200 px-1 text-[10px] font-bold text-gray-600">AI</span>
-    </p>
-    <p class="text-xs text-gray-500"><%= persona.title %></p>
+    <div class="flex items-start gap-1">
+      <div class="min-w-0 flex-1">
+        <p class="flex flex-wrap items-center gap-1 text-sm font-bold text-gray-900">
+          <%= persona.name %><span class="rounded bg-gray-200 px-1 text-[10px] font-bold text-gray-600">AI</span>
+        </p>
+        <p class="text-xs text-gray-500"><%= persona.title %></p>
+      </div>
+      <% if speakable %>
+        <%= render "comments/speech_menu", comment: comment, persona: persona, speech_state: speech_state %>
+      <% end %>
+    </div>
+    <% if speakable %>
+      <%# クレジットは鳴っている間に必ず見えるよう、再生中の表示に入れる（音源の規約） %>
+      <%# 上限は ⋯ の押せない項目で伝わるので、カードごとには出さない。上限でも作れなかったことは残す %>
+      <% speech_status = { generating: "声を作っています…", failed: "声を作れませんでした" }[comment.speech_state] %>
+      <p class="mt-1 text-xs font-bold text-orange-600" role="status" data-speech-target="status" <%= "hidden" unless speech_status %>><%= speech_status %></p>
+    <% end %>
     <% case state %>
     <% when :written %>
       <p class="mt-1 break-words text-sm leading-relaxed text-gray-800"><%= comment.body %></p>
@@ -25,4 +44,4 @@
       <% end %>
     <% end %>
   </div>
-</li>
+<% end %>
