@@ -29,6 +29,8 @@ RSpec.describe "Passkey login", :webauthn, type: :system do
     expect(page).to have_current_path(new_session_path)
     expect(page).to have_button("パスキーでログイン")
     expect(page).to have_field("キーチェーンから選ぶ")
+    expect(page).to have_no_field("パスワード")
+    expect(page).to have_text("パスワードでのログインは閉じています")
     expect(height_of("[data-passkey-login-target=button]")).to be >= 44
     expect(height_of("#passkey_username")).to be >= 44
     expect(page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")).to be(true)

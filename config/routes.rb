@@ -15,6 +15,7 @@ Rails.application.routes.draw do
   resource :install, only: :show, controller: :install
   resources :passkeys, only: %i[index create destroy]
   resource :passkey_registration, only: :create
+  resource :passkey_reauthentication, only: :create
   resource :passkey_session, only: :create
   post "passkey_session/options" => "passkey_sessions#options", as: :passkey_session_options
   resource :push_subscription, only: [ :create, :destroy ]

@@ -35,3 +35,32 @@ RSpec.describe Passkey, ".device_name" do
     expect(Passkey.device_name(nil)).to eq("端末")
   end
 end
+
+RSpec.describe Passkey, ".remove_keeping_one" do
+  let(:user) { create(:user) }
+
+  it "残りが 2 本以上なら外し、最後の 1 本は外さない" do
+    first, second = create_list(:passkey, 2, user: user)
+
+    expect(Passkey.remove_keeping_one(user: user, id: first.id)).to be(true)
+    expect(Passkey.remove_keeping_one(user: user, id: second.id)).to be(false)
+    expect(user.passkeys).to contain_exactly(second)
+  end
+
+  it "残り 2 本を同時に外しても 1 本残る" do
+    passkeys = create_list(:passkey, 2, user: user)
+    hold_passkey_deletion_until(2)
+
+    threads = passkeys.map { |passkey| Thread.new { Passkey.remove_keeping_one(user: user, id: passkey.id) } }
+
+    expect(threads.map(&:value).sort_by { |removed| removed ? 1 : 0 }).to eq([ false, true ])
+    expect(user.passkeys.count).to eq(1)
+  end
+
+  it "他の人の鍵は外さない" do
+    other = create_list(:passkey, 2, user: create(:user)).first
+
+    expect(Passkey.remove_keeping_one(user: user, id: other.id)).to be(false)
+    expect(Passkey.exists?(other.id)).to be(true)
+  end
+end

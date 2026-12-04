@@ -51,6 +51,37 @@ module WebauthnCeremony
       clientExtensionResults: {}).to_h
   end
 
+  # 鍵の id だけを信じると、別の持ち主として作られた応答でも通る。端末が返す user handle とも突き合わせる。
+  # 足す鍵は resident_key required で作るので、端末は user handle を必ず返す。無い応答は拒む
+  def verify_assertion(challenge, passkeys)
+    raw = credential_params
+    credential, passkey = with_untrusted_credential do
+      credential = WebAuthn::Credential.from_get(raw)
+      passkey = passkeys.find_by(external_id: credential.id)
+      next if passkey.nil? || credential.user_handle != passkey.user.webauthn_id
+
+      credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
+      [ credential, passkey ]
+    end
+    return unless passkey
+
+    passkey.update!(sign_count: credential.sign_count, last_used_at: Time.current)
+    passkey
+  end
+
+  # パスワードでのログインを閉じた後（鍵が 1 本以上）は、パスワードでは確かめたことにしない
+  def reauthenticated?(user)
+    return user.authenticate(params[:password].to_s).present? unless user.passkeys.exists?
+    return false unless params[:credential]
+
+    challenge = WebauthnChallenge.consume(purpose: :reauthentication, holder: webauthn_holder)
+    challenge.present? && verify_assertion(challenge, user.passkeys).present?
+  end
+
+  def reauthentication_error_for(user)
+    user.passkeys.exists? ? "Face ID で確かめられませんでした" : "パスワードが違います"
+  end
+
   def render_ceremony_error(message = "うまくいきませんでした。もう一度試してください")
     render json: { error: message }, status: :unprocessable_entity
   end

@@ -23,12 +23,14 @@ class PasskeysController < ApplicationController
     render_ceremony_error
   end
 
+  # パスワードでのログインは鍵が 1 本以上あれば閉じているので、外すときはいつも鍵で確かめ、最後の 1 本は残す
   def destroy
     passkey = Current.user.passkeys.find(params[:id])
-    return redirect_to(passkeys_path, alert: "パスワードが違います", status: :see_other) unless Current.user.authenticate(params[:password].to_s)
+    return render_ceremony_error(reauthentication_error_for(Current.user)) unless reauthenticated?(Current.user)
+    return render_ceremony_error("最後のパスキーは外せません") unless Passkey.remove_keeping_one(user: Current.user, id: passkey.id)
 
-    passkey.destroy!
-    redirect_to passkeys_path, notice: "パスキーを外しました", status: :see_other
+    flash[:notice] = "パスキーを外しました"
+    render json: { location: passkeys_path }
   end
 
   private
