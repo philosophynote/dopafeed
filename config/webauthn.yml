@@ -1,0 +1,13 @@
+# Host ヘッダーから作ると偽の Host で別の origin を通せるため、環境ごとに固定する。
+# パスキーは安全な文脈（https か localhost）でしか動かないので、LAN の IP では試せない。
+development:
+  origin: http://localhost:3000
+  rp_id: localhost
+
+test:
+  origin: http://www.example.com
+  rp_id: www.example.com
+
+production:
+  origin: https://dopafeed.dev
+  rp_id: dopafeed.dev
