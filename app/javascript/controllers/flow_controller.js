@@ -269,7 +269,7 @@ export default class extends Controller {
     }
   }
 
-  // 戻した記事は、まだ送っていないまとまりからも外す。外さないと「読む」に切り替えたときに戻した記事をまた消す
+  // 戻した記事は、まだ送っていないまとまりからも外す。外さないと「処理」に切り替えたときに戻した記事をまた消す
   noteSubmit({ target: form }) {
     if (!(form instanceof HTMLFormElement)) return
 

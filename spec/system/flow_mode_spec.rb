@@ -93,7 +93,7 @@ RSpec.describe "FlowMode", type: :system do
     scroll_past("記事 2")
     # choose はラジオを画面に入れようとして一番上まで戻すので、スクロールを保ったまま切り替える
     page.execute_script("document.querySelector('input[name=mode][value=read]').click()")
-    expect(page).to have_css("[data-flow-mode]")
+    wait_for_flow
 
     scroll_past("記事 3")
     expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を流しました")
@@ -124,7 +124,7 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_current_path(saved_path)
 
     page.go_back
-    expect(page).to have_css("[data-flow-mode]")
+    wait_for_flow
     expect(page.evaluate_script("window.scrollY")).to be > 0
     scroll_past("記事 5")
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
@@ -319,6 +319,7 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_no_link(text: /次は/)
 
     page.execute_script("window.removeEventListener('scrollend', window.holdScrollend, true)")
+    wait_for_flow
     scroll_past("Qiita 2")
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
 
