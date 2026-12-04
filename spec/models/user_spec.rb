@@ -15,7 +15,11 @@ RSpec.describe User, "の WebAuthn の user handle" do
     expect(first.webauthn_id).not_to include("nao")
   end
 
-  it "user handle の上限 64 バイトに収まる" do
-    expect(create(:user).webauthn_id.bytesize).to be <= 64
+  it "base64url として読むと 64 バイト以内で、読み戻すと同じ値になる（ブラウザが返す userHandle と照合できる）" do
+    id = create(:user).webauthn_id
+    bytes = Base64.urlsafe_decode64(id)
+
+    expect(bytes.bytesize).to be <= 64
+    expect(Base64.urlsafe_encode64(bytes, padding: false)).to eq(id)
   end
 end

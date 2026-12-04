@@ -1,8 +1,8 @@
 RSpec.describe WebauthnChallenge do
-  let(:binding) { "session:1" }
+  let(:holder) { "session:1" }
 
-  def issue(purpose: :registration, binding: self.binding, challenge: SecureRandom.urlsafe_base64(32))
-    WebauthnChallenge.issue!(purpose: purpose, binding: binding, challenge: challenge)
+  def issue(purpose: :registration, holder: self.holder, challenge: SecureRandom.urlsafe_base64(32))
+    WebauthnChallenge.issue!(purpose: purpose, holder: holder, challenge: challenge)
     challenge
   end
 
@@ -10,28 +10,36 @@ RSpec.describe WebauthnChallenge do
     it "発行した challenge を一度だけ返し、二度目は nil" do
       challenge = issue
 
-      expect(WebauthnChallenge.consume(purpose: :registration, binding: binding)).to eq(challenge)
-      expect(WebauthnChallenge.consume(purpose: :registration, binding: binding)).to be_nil
+      expect(WebauthnChallenge.consume(purpose: :registration, holder: holder)).to eq(challenge)
+      expect(WebauthnChallenge.consume(purpose: :registration, holder: holder)).to be_nil
     end
 
     it "期限を過ぎた challenge は返さない" do
       issue
 
       travel WebauthnChallenge::TTL + 1.second do
-        expect(WebauthnChallenge.consume(purpose: :registration, binding: binding)).to be_nil
+        expect(WebauthnChallenge.consume(purpose: :registration, holder: holder)).to be_nil
       end
     end
 
     it "用途が違えば返さない（ログイン用で登録を通さない）" do
       issue(purpose: :authentication)
 
-      expect(WebauthnChallenge.consume(purpose: :registration, binding: binding)).to be_nil
+      expect(WebauthnChallenge.consume(purpose: :registration, holder: holder)).to be_nil
+    end
+
+    it "発行先が空・nil・文字列以外なら返さない" do
+      issue
+
+      [ "", nil, 1 ].each do |blank|
+        expect(WebauthnChallenge.consume(purpose: :registration, holder: blank)).to be_nil
+      end
     end
 
     it "発行先と別のセッションには返さない" do
       issue
 
-      expect(WebauthnChallenge.consume(purpose: :registration, binding: "session:2")).to be_nil
+      expect(WebauthnChallenge.consume(purpose: :registration, holder: "session:2")).to be_nil
     end
 
     it "同時に消費しても成功は 1 件だけ" do
@@ -43,7 +51,7 @@ RSpec.describe WebauthnChallenge do
         Thread.new do
           ready.count_down
           go.wait
-          WebauthnChallenge.consume(purpose: :registration, binding: binding)
+          WebauthnChallenge.consume(purpose: :registration, holder: holder)
         end
       end
       ready.wait
@@ -58,19 +66,19 @@ RSpec.describe WebauthnChallenge do
       issue(challenge: "old")
       newer = issue(challenge: "new")
 
-      expect(WebauthnChallenge.consume(purpose: :registration, binding: binding)).to eq(newer)
+      expect(WebauthnChallenge.consume(purpose: :registration, holder: holder)).to eq(newer)
       expect(WebauthnChallenge.count).to eq(0)
     end
 
     it "発行先・用途が違う challenge は残す" do
       issue(purpose: :authentication)
-      issue(binding: "session:2")
+      issue(holder: "session:2")
 
       expect { issue }.to change(WebauthnChallenge, :count).by(1)
     end
 
     it "期限を過ぎた行を掃除する" do
-      issue(binding: "session:2")
+      issue(holder: "session:2")
 
       travel WebauthnChallenge::TTL + 1.second do
         issue
@@ -78,10 +86,11 @@ RSpec.describe WebauthnChallenge do
       end
     end
 
-    it "発行先をそのまま保存しない" do
-      issue(binding: "nonce:secret-value")
-
-      expect(WebauthnChallenge.sole.binding_digest).not_to include("secret-value")
+    it "発行先が空・nil・文字列以外なら発行しない（cookie の無い要求どうしで challenge を共有させない）" do
+      [ "", nil, 1 ].each do |blank|
+        expect { issue(holder: blank) }.to raise_error(ArgumentError)
+      end
+      expect(WebauthnChallenge.count).to eq(0)
     end
   end
 end

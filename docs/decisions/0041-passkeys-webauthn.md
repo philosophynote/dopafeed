@@ -6,7 +6,7 @@ nao の決定（2026-11-28 スレッドの決定札で「パスキーに進む�
 ## 決めたこと
 - **道具は `webauthn` gem（cedarcode/webauthn-ruby）だけ。** 署名の検証と challenge の作成を任せ、controller・model・画面は自前で書く。ブラウザ側は npm を足さず、`PublicKeyCredential.parseCreationOptionsFromJSON` / `parseRequestOptionsFromJSON` と `credential.toJSON()` を Stimulus から呼ぶ（iOS Safari 18.4 以降）
 - **origin と RP ID は config/webauthn.yml で環境ごとに固定する。** production は `https://dopafeed.dev` / `dopafeed.dev`。`request.base_url` から作らない（production に `config.hosts` が無く、Host ヘッダーを信用できない）。spec/structure が deploy.yml の `proxy.host` と揃っているかを見る。パスキーは安全な文脈でしか動かないので、Mac の LAN IP（http）では iPhone で試せない
-- **challenge は DB の `webauthn_challenges` に置き、使い切る。** 用途（`registration` / `authentication` / `reauthentication`）、発行先、期限（`WebauthnChallenge::TTL` = 5 分）を持つ。発行先はログイン済みなら Session、ログイン前は cookie session に入れた乱数で、どちらも digest にして保存する。消費は「探して `delete` が 1 行を消せたときだけ成功」とし、同時に届いた完了要求のうち通るのは 1 件だけ。同じ発行先・用途で出し直すと前の challenge は消え、期限切れの行は発行のたびに掃除する（Job を足さない）
+- **challenge は DB の `webauthn_challenges` に置き、使い切る。** 用途（`registration` / `authentication` / `reauthentication`）、発行先、期限（`WebauthnChallenge::TTL` = 5 分）を持つ。発行先はログイン済みなら Session、ログイン前は cookie session（暗号化）に入れた乱数で、空の発行先は発行も消費もしない（cookie を持たない要求どうしで challenge を共有させない）。消費は「探して `delete` が 1 行を消せたときだけ成功」とし、同時に届いた完了要求のうち通るのは 1 件だけ。同じ発行先・用途で出し直すと前の challenge は消え、期限切れの行は発行のたびに掃除する（Job を足さない）
 - **user handle（`users.webauthn_id`）は 36 文字の乱数。** 認証器に残るので、メールや連番を入れない
 - **登録・ログインの両方で `userVerification: required` を指定し、サーバーでも本人確認のフラグを検証する。** 方法（Face ID・パスコード）は端末に任せる。`residentKey: required`（ユーザー名を打たずに選べるパスキー）
 - **パスキーの追加と削除は操作ごとに再認証する。** パスワードでのログインを閉じるまではパスワード、閉じた後は登録済みのパスキー。ログイン直後のセッションでも、再認証を通すまでは追加・削除できない。パスワードの再認証にもログインと同じ `rate_limit`（10 回 / 3 分）を掛ける

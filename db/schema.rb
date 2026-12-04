@@ -230,11 +230,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_160002) do
   create_table "webauthn_challenges", force: :cascade do |t|
     t.string "challenge", null: false
     t.string "purpose", null: false
-    t.string "binding_digest", null: false
+    t.string "holder", null: false
     t.datetime "expires_at", null: false
     t.datetime "created_at", null: false
-    t.index ["binding_digest", "purpose"], name: "index_webauthn_challenges_on_binding_digest_and_purpose"
     t.index ["expires_at"], name: "index_webauthn_challenges_on_expires_at"
+    t.index ["holder", "purpose"], name: "index_webauthn_challenges_on_holder_and_purpose"
   end
 
   create_table "weekly_comments", force: :cascade do |t|
