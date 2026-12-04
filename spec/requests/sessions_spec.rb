@@ -36,6 +36,17 @@ RSpec.describe "Sessions", type: :request do
     expect(username["name"]).to be_nil
   end
 
+  it "パスキーでログインするボタンと、キーチェーンの候補を出す見える入力欄（送らない）がある" do
+    get new_session_path
+
+    html = Nokogiri::HTML(response.body)
+    expect(html.at_css("button", text: "パスキーでログイン")).to be_present
+    field = html.at_css('input[autocomplete="username webauthn"]')
+    expect(field).to be_present
+    expect(field["name"]).to be_nil
+    expect(field["class"]).not_to include("sr-only")
+  end
+
   describe "ログイン" do
     it "パスワードだけで root へ進み、Session が 1 件でき、cookie は最後に使ってから保つ期間で切れる" do
       expect {

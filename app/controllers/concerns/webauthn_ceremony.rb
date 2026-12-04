@@ -6,8 +6,11 @@ module WebauthnCeremony
 
   private
 
+  # ログイン前は Session が無いので、cookie session（暗号化）に置いた乱数でブラウザを見分ける
   def webauthn_holder
-    "session:#{Current.session.id}"
+    return "session:#{Current.session.id}" if Current.session
+
+    "browser:#{session[:webauthn_browser] ||= SecureRandom.base58(32)}"
   end
 
   def credential_params

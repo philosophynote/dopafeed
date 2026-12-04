@@ -1,17 +1,22 @@
-# Login（Unit 15）
+# Login（Unit 15。パスキーは #214）
 
 ## 目的
 自分専用だが公開 URL なのでログインが要る。ユーザーは 1 人。ログイン状態は長く保持し、普段この画面は出ない。
 
 ## 要素
 1. 「DopaFeed」ロゴ、「自分専用。公開 URL なのでログインが要ります」（固定）
-2. 「パスワード」入力（type=password、高さ 44px 以上、自動大文字化・自動修正・スペルチェックを切る）。メール欄は無い（決まったこと 2）
-3. ボタン「ログイン」（→ 元の画面か Main）
-4. 注記「ユーザーは 1 人だけ。ログイン状態は最後に開いてから 1 年保つので、普段この画面は出ません」（年数は `Session::REMEMBER_FOR` から）
+2. パスキーの枠（#214、ADR 0041）
+   - ボタン「パスキーでログイン」（主ボタン、高さ 44px 以上）。押すと端末が Face ID・パスコードで鍵を選ばせる
+   - 「キーチェーンから選ぶ」の入力欄（見える欄、`autocomplete="username webauthn"`、name 無しで送らない、placeholder「ここを押してパスキーを選ぶ」）。**iPhone では、この欄を押すとキーボードの上（QuickType）にキーチェーンのパスキーの候補が出て、選ぶと Face ID の後に入れる**（conditional mediation。キーチェーンのパスワード用の隠し欄は押せないので、別に見える欄を置く。実機の結果でこの書き方を直す）
+   - 失敗の知らせ（赤）: 取りやめ「取りやめました」、サーバーが拒んだとき「うまくいきませんでした。もう一度試してください」、上限「試行が多すぎます。少し待ってからもう一度」
+   - パスキーに対応しないブラウザ（`PublicKeyCredential.parseRequestOptionsFromJSON` が無い）では枠ごと出さない
+3. 「パスワード」入力（type=password、高さ 44px 以上、自動大文字化・自動修正・スペルチェックを切る）。メール欄は無い（決まったこと 2）
+4. ボタン「パスワードでログイン」（→ 元の画面か Main。パスキーの主ボタンと見分けるため白地に橙の枠）
+5. 注記「ユーザーは 1 人だけ。ログイン状態は最後に開いてから 1 年保つので、普段この画面は出ません」（年数は `Session::REMEMBER_FOR` から）
 
 ## 遷移
 - 未認証で任意の画面 → /session/new（Authentication concern の require_authentication）
-- Login → 元の画面（after_authentication_url。無ければ root = Main）
+- Login → 元の画面（after_authentication_url。無ければ root = Main）。パスキーでもパスワードでも同じ
 - Main の設定（Learning の最小版）→ サインアウト → Login
 - 「パスワードを忘れた」は無い。docs/runbook.md 2-f の console 手順で直す（決まったこと 4）
 
@@ -28,6 +33,12 @@
 - Given 3 分以内に POST /session を 10 回（成否を問わない）When 11 回目 Then /session/new に「試行が多すぎます。少し待ってからもう一度」付きで戻る
 - Given 390 幅 When Login を開く Then 入力とボタンが 44px 以上で、自動大文字化・自動修正が切れている
 - Given 誰でも When /passwords/new を開く Then 404
+- Given パスキーを足した When ログイン画面で「パスキーでログイン」を押し Face ID を通す Then パスワードを打たずに Main（か元の画面）へ進み、Session が 1 件でき、そのパスキーの「最後に使った日」が付く（#214）
+- Given パスキーを足した iPhone のホーム画面アプリ When 「キーチェーンから選ぶ」の欄を押し、キーボードの上の候補からパスキーを選ぶ Then Face ID の後に Main へ進む（実機で確かめる。system spec は仮想認証器で代わりに通す）
+- Given ログイン画面を開いた When options を求める Then 鍵を指定しない（allowCredentials 空）・本人確認 required の options が返る。3 分 10 回まで
+- Given 同じ応答の再送、期限切れ・別のブラウザ・登録用の challenge、知らない鍵、別の origin の応答、本人確認を経ていない応答、鍵の持ち主と違う user handle、壊れた応答 When 送る Then 入れない（422、500 にしない）
+- Given 同じ challenge への応答が同時に 3 本 When 届く Then ログインは 1 回だけ
+- Given この端末に鍵が無い When 「パスキーでログイン」 Then その場で知らせ、ログイン画面に留まる
 
 ## 使う設定の鍵
 dopamine.yml: なし（保持期間は認証の数字なので Session::REMEMBER_FOR。ADR 0005 追記）
