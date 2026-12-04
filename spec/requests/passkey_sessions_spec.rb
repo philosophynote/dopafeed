@@ -117,31 +117,43 @@ RSpec.describe "PasskeySessions", type: :request do
     expect(evil_passkey.reload.last_used_at).to be_nil
   end
 
-  it "壊れた応答でも 500 にせず、入れない" do
-    login_options
+  describe "壊れた応答" do
+    encode = ->(bytes) { Base64.urlsafe_encode64(bytes, padding: false) }
+    broken = {
+      "解読できない authenticatorData と signature" => ->(c) { c.merge("response" => c["response"].merge("clientDataJSON" => "e30", "authenticatorData" => "AA", "signature" => "AA")) },
+      "clientDataJSON が JSON でない" => ->(c) { c["response"]["clientDataJSON"] = encode.("{not json"); c },
+      "authenticatorData が短い" => ->(c) { c["response"]["authenticatorData"] = encode.("short"); c },
+      "type が public-key でない" => ->(c) { c.merge("type" => "foo") },
+      "id と rawId が合わない" => ->(c) { c.merge("rawId" => "AAAA") },
+      "response が文字列" => ->(c) { c.merge("response" => "zzz") }
+    }
 
-    expect { log_in({ "id" => passkey.external_id, "rawId" => passkey.external_id, "type" => "public-key", "response" => { "clientDataJSON" => "e30", "authenticatorData" => "AA", "signature" => "AA" } }) }
-      .not_to change(Session, :count)
-    expect(response).to have_http_status(:unprocessable_entity)
+    broken.each do |name, corrupt|
+      it "#{name}なら 500 にせず、入れない" do
+        credential = corrupt.call(assertion.deep_dup)
+
+        expect { log_in(credential) }.not_to change(Session, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+    end
   end
 
   it "同じ challenge への応答が同時に届いても、ログインは 1 回だけ" do
     challenge = login_options.fetch("challenge")
     credentials = Array.new(3) { |i| assertion(challenge: challenge, sign_count: i + 1) }
     cookie = cookies["_dopafeed_session"]
-    go = Concurrent::CountDownLatch.new(1)
+    # 3 本が揃って challenge を探しに行くまで待たせ、探してから消すまでの間に割り込みが起きる状況を作る
+    barrier = Concurrent::CyclicBarrier.new(credentials.size)
+    allow(WebauthnChallenge).to receive(:consume).and_wrap_original { |original, **args| barrier.wait(5) && original.call(**args) }
 
     threads = credentials.map do |credential|
       Thread.new do
         session = open_session
         session.cookies["_dopafeed_session"] = cookie
-        go.wait
         session.post passkey_session_path, params: { credential: credential }.to_json, headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
         session.response.status
       end
     end
-    go.count_down
-
     expect(threads.map(&:value).sort).to eq([ 200, 422, 422 ])
     expect(Session.count).to eq(1)
   end

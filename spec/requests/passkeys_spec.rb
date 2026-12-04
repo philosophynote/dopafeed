@@ -70,12 +70,24 @@ RSpec.describe "Passkeys", type: :request do
       expect(WebauthnChallenge.count).to eq(0)
     end
 
-    it "パスワードの確認は 3 分 10 回まで" do
-      10.times { json_post passkey_registration_path, { password: "wrong" } }
+    it "パスワードの確認は、IP を変えても、追加と外すを合わせて 3 分 10 回まで" do
+      passkey = create(:passkey, user: user)
+      5.times { |i| json_post passkey_registration_path, { password: "wrong" }, env: { "REMOTE_ADDR" => "10.0.0.#{i}" } }
+      5.times { |i| delete passkey_path(passkey), params: { password: "wrong" }, env: { "REMOTE_ADDR" => "10.0.1.#{i}" } }
+
       json_post passkey_registration_path, { password: "password" }
 
       expect(response).to have_http_status(:too_many_requests)
       expect(WebauthnChallenge.count).to eq(0)
+    end
+
+    it "3 分たてば、また確かめられる" do
+      10.times { json_post passkey_registration_path, { password: "wrong" } }
+
+      travel 3.minutes + 1.second do
+        registration_options
+        expect(response).to have_http_status(:ok)
+      end
     end
 
     it "パスワードで確かめた challenge への応答なら保存し、端末名を付ける" do
@@ -139,30 +151,53 @@ RSpec.describe "Passkeys", type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
-    it "壊れた応答でも 500 にせず、保存しない" do
-      registration_options
+    describe "壊れた応答" do
+      encode = ->(bytes) { Base64.urlsafe_encode64(bytes, padding: false) }
+      broken = {
+        "解読できない clientDataJSON と attestationObject" => ->(c) { c.merge("response" => { "clientDataJSON" => "e30", "attestationObject" => "AA" }) },
+        "clientDataJSON が JSON でない" => ->(c) { c["response"]["clientDataJSON"] = encode.("{not json"); c },
+        "attestationObject の CBOR が壊れている" => ->(c) { c["response"]["attestationObject"] = encode.("\xff\xff\x00garbage".b); c },
+        "authData が短い" => ->(c) { c["response"]["attestationObject"] = encode.(CBOR.encode({ "fmt" => "none", "attStmt" => {}, "authData" => "short" })); c },
+        "type が public-key でない" => ->(c) { c.merge("type" => "foo") },
+        "id と rawId が合わない" => ->(c) { c.merge("id" => "AAAA") },
+        "response が文字列" => ->(c) { c.merge("response" => "zzz") }
+      }
 
-      expect { register({ "id" => "x", "rawId" => "x", "type" => "public-key", "response" => { "clientDataJSON" => "e30", "attestationObject" => "AA" } }) }
-        .not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      broken.each do |name, corrupt|
+        it "#{name}なら 500 にせず、保存しない" do
+          credential = corrupt.call(registered_credential.deep_dup)
+
+          expect { register(credential) }.not_to change(Passkey, :count)
+          expect(response).to have_http_status(:unprocessable_entity)
+        end
+      end
+
+      it "credential が object でなければ 400" do
+        registration_options
+
+        json_post passkeys_path, { credential: "zzz" }
+
+        expect(response).to have_http_status(:bad_request)
+        expect(Passkey.count).to eq(0)
+      end
     end
 
     it "同じ challenge への完了要求が同時に届いても、保存は 1 本だけ" do
       options = registration_options
       credentials = Array.new(3) { webauthn_client.create(challenge: options.fetch("challenge"), user_verified: true) }
       cookie = cookies["session_id"]
-      go = Concurrent::CountDownLatch.new(1)
+      # 3 本が揃って challenge を探しに行くまで待たせ、探してから消すまでの間に割り込みが起きる状況を作る
+      barrier = Concurrent::CyclicBarrier.new(credentials.size)
+      allow(WebauthnChallenge).to receive(:consume).and_wrap_original { |original, **args| barrier.wait(5) && original.call(**args) }
 
       threads = credentials.map do |credential|
         Thread.new do
           session = open_session
           session.cookies["session_id"] = cookie
-          go.wait
           session.post passkeys_path, params: { credential: credential }.to_json, headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
           session.response.status
         end
       end
-      go.count_down
 
       expect(threads.map(&:value).sort).to eq([ 201, 422, 422 ])
       expect(user.passkeys.count).to eq(1)

@@ -1,8 +1,7 @@
 class PasskeysController < ApplicationController
   include WebauthnCeremony
 
-  rate_limit to: 10, within: 3.minutes, only: :destroy,
-    with: -> { redirect_to passkeys_path, alert: "試行が多すぎます。少し待ってからもう一度", status: :see_other }
+  limits_reauthentication only: :destroy
 
   def index
     @passkeys = Current.user.passkeys.order(:created_at)
@@ -35,8 +34,9 @@ class PasskeysController < ApplicationController
   private
 
   def verified_registration(challenge)
-    WebAuthn::Credential.from_create(credential_params).tap { |credential| credential.verify(challenge, user_verification: true) }
-  rescue *MALFORMED_CREDENTIAL
-    nil
+    raw = credential_params
+    with_untrusted_credential do
+      WebAuthn::Credential.from_create(raw).tap { |credential| credential.verify(challenge, user_verification: true) }
+    end
   end
 end

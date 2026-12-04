@@ -1,13 +1,12 @@
 require "webauthn/fake_client"
 
-# 認証器の応答を作る。origin を変えれば、別のサイトから来た応答も作れる。
 module WebauthnHelper
   def webauthn_client(origin = Rails.application.config_for(:webauthn)[:origin])
     WebAuthn::FakeClient.new(origin)
   end
 
-  def json_post(path, body)
-    post path, params: body.to_json, headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
+  def json_post(path, body, env: {})
+    post path, params: body.to_json, headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }, env: env
   end
 
   def registration_options(password: "password")

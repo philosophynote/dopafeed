@@ -28,19 +28,15 @@ class PasskeySessionsController < ApplicationController
   private
 
   def verified_authentication(challenge)
-    credential = WebAuthn::Credential.from_get(credential_params)
-    passkey = Passkey.find_by(external_id: credential.id)
-    return unless passkey
-    # 鍵の id だけを信じると、別の持ち主として作られた応答でも通る。端末が返す user handle とも突き合わせる
-    return if credential.user_handle && credential.user_handle != passkey.user.webauthn_id
+    raw = credential_params
+    with_untrusted_credential do
+      credential = WebAuthn::Credential.from_get(raw)
+      passkey = Passkey.find_by(external_id: credential.id)
+      # 鍵の id だけを信じると、別の持ち主として作られた応答でも通る。端末が返す user handle とも突き合わせる
+      next if passkey.nil? || (credential.user_handle && credential.user_handle != passkey.user.webauthn_id)
 
-    credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
-    [ credential, passkey ]
-  rescue *MALFORMED_CREDENTIAL
-    nil
-  end
-
-  def render_too_many_requests
-    render json: { error: "試行が多すぎます。少し待ってからもう一度" }, status: :too_many_requests
+      credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
+      [ credential, passkey ]
+    end
   end
 end

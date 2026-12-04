@@ -33,6 +33,8 @@ RSpec.describe "Passkeys", :webauthn, type: :system do
 
     find("summary[aria-label='「#{user.passkeys.sole.name}」の操作']").click
     fill_in "外すにはパスワード", with: "password"
+    expect(fits_width).to be(true)
+    expect(visible_targets_are_44px).to be(true)
     screenshot!("menu")
     click_on "外す"
 
