@@ -1,0 +1,54 @@
+<header class="flex items-center gap-2">
+  <%= link_to "戻る", learning_path, class: "flex h-11 items-center rounded-full px-3 text-sm font-semibold text-orange-600 hover:bg-white" %>
+  <h1 class="text-xl font-bold">パスキー</h1>
+</header>
+
+<p class="mt-2 text-xs leading-relaxed text-gray-500">Face ID やパスコードでログインする鍵。鍵は端末（iCloud キーチェーン）にあり、サーバーには公開鍵だけを置きます</p>
+
+<% if notice.present? %>
+  <p class="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-700" role="status"><%= notice %></p>
+<% end %>
+<% if alert.present? %>
+  <p class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600" role="alert"><%= alert %></p>
+<% end %>
+
+<% if @passkeys.empty? %>
+  <p class="mt-4 rounded-2xl bg-white p-4 text-sm text-gray-500 shadow-sm">まだパスキーはありません</p>
+<% else %>
+  <ul class="mt-4 space-y-3" aria-label="パスキー">
+    <% @passkeys.each do |passkey| %>
+      <li id="<%= dom_id(passkey) %>" class="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm" data-passkey>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-bold text-gray-900"><%= passkey.name %></h2>
+          <p class="text-xs text-gray-500">
+            <%= l(passkey.created_at, format: "%-m/%-d") %> 追加 ・
+            <%= passkey.last_used_at ? "最後に使った日 #{l(passkey.last_used_at, format: "%-m/%-d")}" : "まだ使っていません" %>
+          </p>
+        </div>
+        <details class="relative -my-2 -mr-2 shrink-0" name="passkey-menu" data-controller="row-menu"
+                 data-action="pointerdown@document->row-menu#closeOutside focusout->row-menu#closeOnBlur keydown.esc@document->row-menu#escape turbo:before-cache@document->row-menu#close">
+          <summary class="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-full text-xl text-gray-500 [&::-webkit-details-marker]:hidden"
+                   aria-label="「<%= passkey.name %>」の操作" data-row-menu-target="summary">⋯</summary>
+          <%= form_with url: passkey_path(passkey), method: :delete, class: "absolute top-full right-0 z-10 w-64 rounded-xl bg-white p-3 shadow-lg ring-1 ring-gray-200" do |form| %>
+            <%= form.label :password, "外すにはパスワード", for: dom_id(passkey, :password), class: "block text-xs font-bold text-gray-500" %>
+            <%= form.password_field :password, id: dom_id(passkey, :password), required: true, autocomplete: "current-password", maxlength: 72,
+                  class: "mt-1 block h-11 w-full rounded-lg border border-gray-300 px-3 text-base focus:border-orange-500 focus:outline-none" %>
+            <%= form.submit "外す", class: "mt-2 block h-11 w-full cursor-pointer rounded-lg bg-red-50 text-sm font-bold text-red-600 active:bg-red-100" %>
+          <% end %>
+        </details>
+      </li>
+    <% end %>
+  </ul>
+<% end %>
+
+<%= form_with url: passkeys_path, class: "mt-4 rounded-2xl bg-white p-4 shadow-sm", data: {
+      controller: "passkey-registration", action: "passkey-registration#register",
+      passkey_registration_options_url_value: passkey_registration_path, passkey_registration_create_url_value: passkeys_path } do |form| %>
+  <%= form.label :password, "足すにはパスワード", for: "new_passkey_password", class: "block text-sm font-bold text-gray-500" %>
+  <%= form.password_field :password, id: "new_passkey_password", required: true, autocomplete: "current-password", maxlength: 72,
+        data: { passkey_registration_target: "password" },
+        class: "mt-2 block h-12 w-full rounded-xl border border-gray-300 px-4 text-base focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200" %>
+  <p class="mt-2 hidden text-sm font-semibold text-red-600" role="alert" data-passkey-registration-target="error"></p>
+  <%= form.submit "この端末で追加", data: { passkey_registration_target: "submit" },
+        class: "mt-4 block h-12 w-full cursor-pointer rounded-xl bg-orange-500 text-base font-bold text-white active:bg-orange-600 disabled:opacity-50" %>
+<% end %>
