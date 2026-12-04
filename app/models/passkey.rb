@@ -1,5 +1,4 @@
 class Passkey < ApplicationRecord
-  # iPad は既定で Mac の User-Agent を名乗るので、iPad の行より Macintosh を後に見る
   DEVICE_NAMES = { /iPhone/ => "iPhone", /iPad/ => "iPad", /Android/ => "Android", /Macintosh/ => "Mac", /Windows/ => "Windows" }.freeze
 
   belongs_to :user
