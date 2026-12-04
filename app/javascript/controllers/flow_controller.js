@@ -87,8 +87,10 @@ export default class extends Controller {
     this.seal()
   }
 
+  // 写しを仮に見せている間は流さない。流しの送信を Turbo が始めると、本物を取りにいく画面移動を止め、古い写しのまま残る。
+  // 本物が描かれたら繋がり直すので、そこで始まる
   start() {
-    if (!this.hasListTarget) return
+    if (!this.hasListTarget || document.documentElement.hasAttribute("data-turbo-preview")) return
 
     this.flowing = true
     this.element.setAttribute("data-flow-mode", "")
@@ -345,8 +347,10 @@ export default class extends Controller {
     }))
   }
 
-  // 写しと bfcache に薄い行を残すと、戻ったときに消えた記事が並んで見える。届いたか分からない行は未読のまま戻す
+  // 写しと bfcache に薄い行を残すと、戻ったときに消えた記事が並んで見える。届いたか分からない行は未読のまま戻す。
+  // 初めて読み込んだときの pageshow は load の後に来る。それまでに流し始めた行やまとまりを片付けない
   reset(event) {
+    if (event?.type === "pageshow" && !event.persisted) return
     if (event && this.hasListTarget) {
       this.listTarget.querySelectorAll(":scope > li[data-flowed='sent']").forEach((row) => { row.hidden = true })
       this.listTarget.querySelectorAll(":scope > li[data-flowed]:not([hidden])").forEach((row) => this.unflow(row.id))

@@ -178,11 +178,13 @@ RSpec.describe "Process mode", type: :system do
     expect(page).to have_css("h1", text: "設定")
     page.go_back
     expect(page).to have_checked_field("無限スクロール", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
     expect(page).to have_no_css("[data-process-mode]")
 
     enter_process_mode
     page.refresh
     expect(page).to have_checked_field("無限スクロール", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
     expect(page).to have_no_css("[data-process-mode]")
   end
 

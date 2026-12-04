@@ -112,7 +112,7 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_no_css("li[data-flowed]", visible: :all)
   end
 
-  it "記事を開いて戻ったとき、戻った時点で画面の上にあった行は、一度画面に入るまで流さない" do
+  it "別の画面から戻ったとき、戻った時点で画面の上にあった行は、一度画面に入るまで流さない" do
     create_articles(20)
     sign_in
     enter_read_mode
@@ -126,6 +126,30 @@ RSpec.describe "FlowMode", type: :system do
     scroll_past("記事 5")
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
     expect(dismissed_titles).to eq([ "記事 4", "記事 5" ])
+  end
+
+  it "写しを仮に見せて本物を待つ間にスクロールしても流さず、本物が描かれてから流れる" do
+    create_articles(20)
+    sign_in
+    find("nav", text: "保存").click_on("保存")
+    expect(page).to have_current_path(saved_path)
+    allow_any_instance_of(MainController).to receive(:show).and_wrap_original do |show, *args|
+      sleep 2
+      show.call(*args)
+    end
+
+    find("nav", text: "フィード").click_on("フィード")
+    expect(page).to have_css("html[data-turbo-preview]", visible: :all)
+    scroll_past("記事 3")
+    expect(page).to have_no_css("html[data-turbo-preview]", visible: :all, wait: 5)
+    expect(page).to have_css("[data-flow-mode]")
+    expect(dismissed_titles).to be_empty
+
+    # 上の行が画面に入ったと見張りが知るまで待ってから送る
+    page.evaluate_async_script("window.scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(arguments[0]))")
+    scroll_past("記事 2")
+    expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
+    expect(dismissed_titles).to eq([ "記事 1", "記事 2" ])
   end
 
   it "払った行のトーストが出ている間に流しても、払った行のトーストが残って元に戻せる。流した行は薄い行のタップで戻せる" do
