@@ -77,6 +77,7 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css(".swipe-list > li", count: 8)
     expect(page).to have_no_css("li[data-flowed]", visible: :all)
     expect(dismissed_titles).to be_empty
+    screenshot!("opened")
 
     scroll_past("記事 3")
     expect(page).to have_css("#toast [data-controller='toast']", text: "3 件を流しました")
