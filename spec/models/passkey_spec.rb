@@ -47,14 +47,20 @@ RSpec.describe Passkey, ".remove_keeping_one" do
     expect(user.passkeys).to contain_exactly(second)
   end
 
-  it "残り 2 本を同時に外しても 1 本残る" do
-    passkeys = create_list(:passkey, 2, user: user)
-    hold_passkey_deletion_until(2)
+  it "数えてから消すまでの間に、別の要求が残りのもう 1 本を外しても、1 本残る" do
+    mine, sibling = create_list(:passkey, 2, user: user)
+    connection = Passkey.lease_connection
+    interrupted = false
+    allow(connection).to receive(:delete).and_wrap_original do |original, *args, **kwargs|
+      unless interrupted
+        interrupted = true
+        connection.execute("DELETE FROM passkeys WHERE id = #{sibling.id}")
+      end
+      original.call(*args, **kwargs)
+    end
 
-    threads = passkeys.map { |passkey| Thread.new { Passkey.remove_keeping_one(user: user, id: passkey.id) } }
-
-    expect(threads.map(&:value).sort_by { |removed| removed ? 1 : 0 }).to eq([ false, true ])
-    expect(user.passkeys.count).to eq(1)
+    expect(Passkey.remove_keeping_one(user: user, id: mine.id)).to be(false)
+    expect(user.passkeys.pluck(:id)).to eq([ mine.id ])
   end
 
   it "他の人の鍵は外さない" do

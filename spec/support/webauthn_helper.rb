@@ -20,9 +20,9 @@ module WebauthnHelper
     owner.passkeys.create!(external_id: created.id, public_key: created.public_key, sign_count: created.sign_count, name: name)
   end
 
-  def reauthentication_assertion(client, owner:, sign_count: 1)
+  def reauthentication_assertion(client, owner:, sign_count: 1, user_verified: true)
     json_post passkey_reauthentication_path, {}
-    client.get(challenge: response.parsed_body.fetch("challenge"), user_verified: true,
+    client.get(challenge: response.parsed_body.fetch("challenge"), user_verified: user_verified,
                user_handle: Base64.urlsafe_decode64(owner.webauthn_id), sign_count: sign_count)
   end
 end

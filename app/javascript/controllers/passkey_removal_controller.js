@@ -6,6 +6,13 @@ export default class extends Controller {
   static targets = ["button", "error"]
   static values = { url: String, reauthenticationUrl: String }
 
+  connect() {
+    if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) {
+      this.showError("このブラウザはパスキーに対応していません")
+      this.buttonTarget.disabled = true
+    }
+  }
+
   async remove() {
     this.buttonTarget.disabled = true
     this.showError("")

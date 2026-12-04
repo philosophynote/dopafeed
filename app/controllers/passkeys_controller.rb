@@ -23,7 +23,6 @@ class PasskeysController < ApplicationController
     render_ceremony_error
   end
 
-  # パスワードでのログインは鍵が 1 本以上あれば閉じているので、外すときはいつも鍵で確かめ、最後の 1 本は残す
   def destroy
     passkey = Current.user.passkeys.find(params[:id])
     return render_ceremony_error(reauthentication_error_for(Current.user)) unless reauthenticated?(Current.user)

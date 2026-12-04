@@ -69,7 +69,7 @@ module WebauthnCeremony
     passkey
   end
 
-  # パスワードでのログインを閉じた後（鍵が 1 本以上）は、パスワードでは確かめたことにしない
+  # 閉じた入口の文字列で確かめられると、盗まれた cookie とパスワードだけで鍵を足せてしまう
   def reauthenticated?(user)
     return user.authenticate(params[:password].to_s).present? unless user.passkeys.exists?
     return false unless params[:credential]

@@ -10,7 +10,10 @@ export default class extends Controller {
   static values = { optionsUrl: String, createUrl: String, reauthenticationUrl: String, createLabel: String }
 
   connect() {
-    this.initialLabel = this.submitTarget.value
+    // Turbo のキャッシュには押した後のラベルのまま写るので、最初のラベルは要素に残して読み戻す
+    this.submitTarget.dataset.initialLabel ||= this.submitTarget.value
+    this.initialLabel = this.submitTarget.dataset.initialLabel
+    this.submitTarget.value = this.initialLabel
     if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON) {
       this.showError("このブラウザはパスキーに対応していません")
       this.submitTarget.disabled = true

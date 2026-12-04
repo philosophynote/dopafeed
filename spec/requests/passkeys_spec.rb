@@ -72,7 +72,7 @@ RSpec.describe "Passkeys", type: :request do
       expect(WebauthnChallenge.count).to eq(0)
     end
 
-    it "パスワードの確認は、IP を変えても、追加と外すを合わせて 3 分 10 回まで" do
+    it "確かめる要求は、IP を変えても、追加と外すを合わせて 3 分 10 回まで" do
       passkey = create(:passkey, user: user)
       5.times { |i| json_post passkey_registration_path, { password: "wrong" }, env: { "REMOTE_ADDR" => "10.0.0.#{i}" } }
       5.times { |i| delete passkey_path(passkey), params: { password: "wrong" }, env: { "REMOTE_ADDR" => "10.0.1.#{i}" } }
@@ -260,7 +260,8 @@ RSpec.describe "Passkeys", type: :request do
   describe "外す" do
     let(:iphone) { webauthn_client }
     let!(:first) { register_passkey(iphone, owner: user, name: "iPhone") }
-    let!(:second) { register_passkey(webauthn_client, owner: user, name: "Mac") }
+    let(:mac) { webauthn_client }
+    let!(:second) { register_passkey(mac, owner: user, name: "Mac") }
 
     before { sign_in_as(user) }
 
@@ -314,13 +315,34 @@ RSpec.describe "Passkeys", type: :request do
       expect(Passkey.exists?(other.id)).to be(true)
     end
 
-    it "残り 2 本へ同時に外す要求が届いても 1 本残り、パスワードでのログインは閉じたまま" do
-      # 確認の challenge は発行先（Session）ごとに 1 つなので、セッションを分けてそれぞれ確かめる
-      requests = [ first, second ].each_with_index.map do |passkey, i|
-        sign_in_as(user)
-        [ passkey, reauthentication_assertion(iphone, owner: user, sign_count: i + 1), cookies["session_id"] ]
+    it "使い回した応答・本人確認を経ていない応答・ログイン用の challenge・user handle の無い応答では外さない" do
+      replayed = reauthentication_assertion(iphone, owner: user)
+      remove(second, credential: replayed)
+      third = register_passkey(webauthn_client, owner: user, name: "iPad")
+
+      [
+        -> { replayed },
+        -> { reauthentication_assertion(iphone, owner: user, sign_count: 2, user_verified: false) },
+        lambda {
+          json_post passkey_session_options_path, {}
+          iphone.get(challenge: response.parsed_body.fetch("challenge"), user_verified: true, user_handle: Base64.urlsafe_decode64(user.webauthn_id), sign_count: 3)
+        },
+        -> { reauthentication_assertion(iphone, owner: user, sign_count: 4).tap { |c| c["response"].delete("userHandle") } }
+      ].each do |build|
+        expect { remove(third, credential: build.call) }.not_to change(Passkey, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
       end
-      hold_passkey_deletion_until(requests.size)
+    end
+
+    it "残り 2 本へ同時に外す要求が届いても 1 本残り、パスワードでのログインは閉じたまま" do
+      # 確認の challenge は発行先（Session）ごとに 1 つなので、セッションを分けてそれぞれ確かめる。
+      # 消す鍵とは別の鍵で確かめ、両方の確認が通ってから外す処理へ同時に入らせる
+      requests = [ [ first, mac ], [ second, iphone ] ].map do |passkey, client|
+        sign_in_as(user)
+        [ passkey, reauthentication_assertion(client, owner: user), cookies["session_id"] ]
+      end
+      barrier = Concurrent::CyclicBarrier.new(requests.size)
+      allow(Passkey).to receive(:remove_keeping_one).and_wrap_original { |original, **args| barrier.wait(5) && original.call(**args) }
 
       threads = requests.map do |passkey, credential, session_id|
         Thread.new do
@@ -328,11 +350,11 @@ RSpec.describe "Passkeys", type: :request do
           integration.cookies["session_id"] = session_id
           integration.delete passkey_path(passkey), params: { credential: credential }.to_json,
                                                     headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
-          integration.response.status
+          [ integration.response.status, integration.response.parsed_body["error"] ]
         end
       end
 
-      expect(threads.map(&:value).sort).to eq([ 200, 422 ])
+      expect(threads.map(&:value).sort_by(&:first)).to eq([ [ 200, nil ], [ 422, "最後のパスキーは外せません" ] ])
       expect(user.passkeys.count).to eq(1)
       sign_out
       expect { post session_path, params: { password: "password" } }.not_to change(Session, :count)
