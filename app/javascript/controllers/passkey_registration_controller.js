@@ -14,6 +14,8 @@ export default class extends Controller {
     this.submitTarget.dataset.initialLabel ||= this.submitTarget.value
     this.initialLabel = this.submitTarget.dataset.initialLabel
     this.submitTarget.value = this.initialLabel
+    this.submitTarget.disabled = false
+    this.showError("")
     if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON) {
       this.showError("このブラウザはパスキーに対応していません")
       this.submitTarget.disabled = true

@@ -287,6 +287,12 @@ RSpec.describe "Passkeys", type: :request do
       end
     end
 
+    it "鍵を指定して確かめるので、端末が user handle を返さなくても外せる（WebAuthn では省いてよい）" do
+      credential = reauthentication_assertion(iphone, owner: user).tap { |c| c["response"].delete("userHandle") }
+
+      expect { remove(second, credential: credential) }.to change(Passkey, :count).by(-1)
+    end
+
     it "最後の 1 本は外せない（パスワードでのログインが閉じているので、外すと入れなくなる）" do
       remove(second, credential: reauthentication_assertion(iphone, owner: user))
 
@@ -315,7 +321,7 @@ RSpec.describe "Passkeys", type: :request do
       expect(Passkey.exists?(other.id)).to be(true)
     end
 
-    it "使い回した応答・本人確認を経ていない応答・ログイン用の challenge・user handle の無い応答では外さない" do
+    it "使い回した応答・本人確認を経ていない応答・ログイン用の challenge・持ち主と違う user handle では外さない" do
       replayed = reauthentication_assertion(iphone, owner: user)
       remove(second, credential: replayed)
       third = register_passkey(webauthn_client, owner: user, name: "iPad")
@@ -327,7 +333,7 @@ RSpec.describe "Passkeys", type: :request do
           json_post passkey_session_options_path, {}
           iphone.get(challenge: response.parsed_body.fetch("challenge"), user_verified: true, user_handle: Base64.urlsafe_decode64(user.webauthn_id), sign_count: 3)
         },
-        -> { reauthentication_assertion(iphone, owner: user, sign_count: 4).tap { |c| c["response"].delete("userHandle") } }
+        -> { reauthentication_assertion(iphone, owner: create(:user), sign_count: 4) }
       ].each do |build|
         expect { remove(third, credential: build.call) }.not_to change(Passkey, :count)
         expect(response).to have_http_status(:unprocessable_entity)

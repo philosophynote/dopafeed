@@ -6,11 +6,11 @@ export default class extends Controller {
   static targets = ["button", "error"]
   static values = { url: String, reauthenticationUrl: String }
 
+  // Turbo のキャッシュには押した後の無効なボタンのまま写るので、つなぐたびに状態を戻す
   connect() {
-    if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) {
-      this.showError("このブラウザはパスキーに対応していません")
-      this.buttonTarget.disabled = true
-    }
+    const supported = Boolean(window.PublicKeyCredential?.parseRequestOptionsFromJSON)
+    this.buttonTarget.disabled = !supported
+    this.showError(supported ? "" : "このブラウザはパスキーに対応していません")
   }
 
   async remove() {

@@ -52,13 +52,15 @@ module WebauthnCeremony
   end
 
   # 鍵の id だけを信じると、別の持ち主として作られた応答でも通る。端末が返す user handle とも突き合わせる。
-  # 足す鍵は resident_key required で作るので、端末は user handle を必ず返す。無い応答は拒む
-  def verify_assertion(challenge, passkeys)
+  # 鍵を指定しない認証（ログイン）では端末は user handle を必ず返すので、無い応答は拒む。
+  # 鍵を指定する認証（再認証）では仕様上 null を返してよく、持ち主は passkeys の絞り込みで確かめる
+  def verify_assertion(challenge, passkeys, require_user_handle:)
     raw = credential_params
     credential, passkey = with_untrusted_credential do
       credential = WebAuthn::Credential.from_get(raw)
       passkey = passkeys.find_by(external_id: credential.id)
-      next if passkey.nil? || credential.user_handle != passkey.user.webauthn_id
+      next if passkey.nil?
+      next if (require_user_handle || credential.user_handle) && credential.user_handle != passkey.user.webauthn_id
 
       credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
       [ credential, passkey ]
@@ -75,7 +77,7 @@ module WebauthnCeremony
     return false unless params[:credential]
 
     challenge = WebauthnChallenge.consume(purpose: :reauthentication, holder: webauthn_holder)
-    challenge.present? && verify_assertion(challenge, user.passkeys).present?
+    challenge.present? && verify_assertion(challenge, user.passkeys, require_user_handle: false).present?
   end
 
   def reauthentication_error_for(user)

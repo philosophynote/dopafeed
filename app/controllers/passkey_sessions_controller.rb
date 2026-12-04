@@ -16,7 +16,7 @@ class PasskeySessionsController < ApplicationController
     challenge = WebauthnChallenge.consume(purpose: :authentication, holder: webauthn_holder)
     return render_ceremony_error unless challenge
 
-    passkey = verify_assertion(challenge, Passkey.all)
+    passkey = verify_assertion(challenge, Passkey.all, require_user_handle: true)
     return render_ceremony_error unless passkey
 
     session.delete(:webauthn_browser)
