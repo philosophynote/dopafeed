@@ -54,6 +54,11 @@ module SystemSwipe
     expect(page).to have_css("[data-process-mode]")
   end
 
+  def enter_read_mode
+    choose "読む", allow_label_click: true
+    expect(page).to have_no_css("[data-flow-mode]")
+  end
+
   # 閾値の先まで引いて離す。処理モードでは左が削除、右が保存
   def flick_row(title, direction)
     width = card_width(title)

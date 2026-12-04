@@ -10,7 +10,7 @@
       <%# 「無限スクロール」はヘッダに入らないので、見える字は 2 文字に揃えて読み上げにだけ残す %>
       <% [ %w[read 読む], %w[process 処理], [ "flow", "流す", "無限スクロール" ] ].each do |value, label, spoken| %>
         <label class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] has-checked:bg-white has-checked:text-gray-900 has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-orange-500">
-          <input type="radio" name="mode" value="<%= value %>" class="sr-only" autocomplete="off" <%= "checked" if value == "read" %>><% if spoken %><span aria-hidden="true"><%= label %></span><span class="sr-only"><%= spoken %></span><% else %><%= label %><% end %>
+          <input type="radio" name="mode" value="<%= value %>" class="sr-only" autocomplete="off" <%= "checked" if value == "flow" %>><% if spoken %><span aria-hidden="true"><%= label %></span><span class="sr-only"><%= spoken %></span><% else %><%= label %><% end %>
         </label>
       <% end %>
     </fieldset>

@@ -69,9 +69,24 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("[data-unread-badge]", text: "7")
   end
 
-  it "読むモードでは流れても消えず、流すモードに入る前に上へ流れていた行も消さない。開き直すと読むモードで、流した行は出ない" do
+  it "Main を開くと流すモードで始まり、開いただけでは何も消えない。切り替えずに画面の上へ送った行が流れる" do
+    create_articles(8)
+    sign_in
+    expect(page).to have_checked_field("無限スクロール", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
+    expect(page).to have_css(".swipe-list > li", count: 8)
+    expect(page).to have_no_css("li[data-flowed]", visible: :all)
+    expect(dismissed_titles).to be_empty
+
+    scroll_past("記事 3")
+    expect(page).to have_css("#toast [data-controller='toast']", text: "3 件を流しました")
+    expect(dismissed_titles).to eq([ "記事 1", "記事 2", "記事 3" ])
+  end
+
+  it "読むモードでは流れても消えず、流すモードに戻す前に上へ流れていた行も消さない。保存タブから戻っても開き直しても流すモードで始まり、流した行は出ない" do
     create_articles(20)
     sign_in
+    enter_read_mode
     scroll_past("記事 2")
     # choose はラジオを画面に入れようとして一番上まで戻すので、スクロールを保ったまま切り替える
     page.execute_script("document.querySelector('input[name=mode][value=flow]').click()")
@@ -86,13 +101,31 @@ RSpec.describe "FlowMode", type: :system do
     page.go_back
     expect(page).to have_css("article h2", text: "記事 4")
     expect(page).to have_no_css("article h2", text: "記事 3")
-    expect(page).to have_no_css("[data-flow-mode]")
+    expect(page).to have_checked_field("無限スクロール", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
 
     visit root_path
-    expect(page).to have_checked_field("読む", visible: :all)
-    expect(page).to have_no_css("[data-flow-mode]")
+    expect(page).to have_checked_field("無限スクロール", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
     expect(page).to have_css("article h2", text: "記事 2")
     expect(page).to have_no_css("article h2", text: "記事 3")
+    expect(page).to have_no_css("li[data-flowed]", visible: :all)
+  end
+
+  it "記事を開いて戻ったとき、戻った時点で画面の上にあった行は、一度画面に入るまで流さない" do
+    create_articles(20)
+    sign_in
+    enter_read_mode
+    scroll_past("記事 3")
+    find("nav", text: "保存").click_on("保存")
+    expect(page).to have_current_path(saved_path)
+
+    page.go_back
+    expect(page).to have_css("[data-flow-mode]")
+    expect(page.evaluate_script("window.scrollY")).to be > 0
+    scroll_past("記事 5")
+    expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
+    expect(dismissed_titles).to eq([ "記事 4", "記事 5" ])
   end
 
   it "払った行のトーストが出ている間に流しても、払った行のトーストが残って元に戻せる。流した行は薄い行のタップで戻せる" do
@@ -243,12 +276,13 @@ RSpec.describe "FlowMode", type: :system do
   it "読むモードでは一番下まで来ても「先頭に戻る」は出ない" do
     create_articles(3)
     sign_in
+    enter_read_mode
 
     scroll_to_end
     expect(page).to have_no_button("先頭に戻る")
   end
 
-  it "「次は Qiita 5 件を流す」を押すと、スクロールが止まる前でも今のフィードの流した分を送り切ってから、流すモードのまま Qiita を開く。再読込すると読むで始まる" do
+  it "「次は Qiita 5 件を流す」を押すと、スクロールが止まる前でも今のフィードの流した分を送り切ってから、流すモードのまま Qiita を開く。再読込しても流すで始まる" do
     zenn, qiita = zenn_and_qiita
     sign_in
     visit root_path(feed: zenn.id)
@@ -271,8 +305,8 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
 
     visit current_url
-    expect(page).to have_checked_field("読む", visible: :all)
-    expect(page).to have_no_css("[data-flow-mode]")
+    expect(page).to have_checked_field("無限スクロール", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
   end
 
   def hold_scrollend
@@ -344,26 +378,6 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_current_path(root_path(feed: qiita.id))
     expect(page).to have_css("article h2", text: "Qiita 1")
     expect(page).to have_css("[data-flow-mode]")
-  end
-
-  it "「次は」で開くのを待つ間に別の画面へ移ったら、後でそのフィードのチップを押しても読むで始まる" do
-    zenn, qiita = zenn_and_qiita
-    create(:article, feed: create(:feed, title: "Note"), title: "Note 1", published_at: now)
-    sign_in
-    visit root_path(feed: zenn.id)
-    enter_flow_mode
-    scroll_to_end
-    expect(page).to have_css("li[data-flowed='sent']", count: 3, visible: :all)
-    slow_down_feed(qiita)
-
-    find(".flow-end").click_on("次は Qiita 5 件を流す")
-    find("nav", text: "保存").click_on("保存")
-    expect(page).to have_current_path(saved_path)
-    find("nav", text: "フィード").click_on("フィード")
-    find("nav.feed-filter").click_on("Qiita")
-    expect(page).to have_css("article h2", text: "Qiita 1")
-    expect(page).to have_checked_field("読む", visible: :all)
-    expect(page).to have_no_css("[data-flow-mode]")
   end
 
   def flow_submits_after_settling
