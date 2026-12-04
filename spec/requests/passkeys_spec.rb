@@ -186,9 +186,7 @@ RSpec.describe "Passkeys", type: :request do
       options = registration_options
       credentials = Array.new(3) { webauthn_client.create(challenge: options.fetch("challenge"), user_verified: true) }
       cookie = cookies["session_id"]
-      # 3 本が揃って challenge を探しに行くまで待たせ、探してから消すまでの間に割り込みが起きる状況を作る
-      barrier = Concurrent::CyclicBarrier.new(credentials.size)
-      allow(WebauthnChallenge).to receive(:consume).and_wrap_original { |original, **args| barrier.wait(5) && original.call(**args) }
+      hold_challenge_deletion_until(credentials.size)
 
       threads = credentials.map do |credential|
         Thread.new do
