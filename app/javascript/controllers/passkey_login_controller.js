@@ -34,12 +34,22 @@ export default class extends Controller {
     this.buttonTarget.disabled = true
     this.showError("")
     try {
-      await this.prepared
+      await this.ensurePrepared()
       await this.listen("optional")
     } catch (error) {
       this.showError(error.message)
     } finally {
       this.buttonTarget.disabled = false
+    }
+  }
+
+  // 開いたときの取得に落ちていたら（回線・上限）、押したときに取り直す。落ちた約束を待ち続けると、読み直すまで入れない
+  async ensurePrepared() {
+    try {
+      await this.prepared
+    } catch {
+      this.refresh({ conditional: false })
+      await this.prepared
     }
   }
 
@@ -67,7 +77,7 @@ export default class extends Controller {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content },
       body: JSON.stringify(body)
-    })
+    }).catch(() => { throw new Error("通信できませんでした。もう一度試してください") })
     const json = await response.json().catch(() => ({}))
     if (!response.ok) throw new Error(json.error || "うまくいきませんでした。もう一度試してください")
     return json

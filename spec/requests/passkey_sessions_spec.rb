@@ -95,7 +95,7 @@ RSpec.describe "PasskeySessions", type: :request do
     expect(response).to have_http_status(:unprocessable_entity)
   end
 
-  it "知らない鍵・別のサイトの鍵・本人確認を経ていない応答・持ち主と違う user handle では入れず、challenge も使い切る" do
+  it "知らない鍵・別のサイトの鍵・本人確認を経ていない応答・持ち主と違う user handle・user handle の無い応答では入れず、challenge も使い切る" do
     stranger = webauthn_client
     stranger.create(challenge: SecureRandom.urlsafe_base64(32), user_verified: true)
     evil = webauthn_client("https://evil.example")
@@ -106,7 +106,8 @@ RSpec.describe "PasskeySessions", type: :request do
       -> { assertion(client: stranger) },
       -> { assertion(client: evil) },
       -> { assertion(user_verified: false) },
-      -> { assertion(user_handle: other_user.webauthn_id) }
+      -> { assertion(user_handle: other_user.webauthn_id) },
+      -> { assertion.tap { |credential| credential["response"].delete("userHandle") } }
     ].each do |build|
       credential = build.call
 
@@ -142,9 +143,7 @@ RSpec.describe "PasskeySessions", type: :request do
     challenge = login_options.fetch("challenge")
     credentials = Array.new(3) { |i| assertion(challenge: challenge, sign_count: i + 1) }
     cookie = cookies["_dopafeed_session"]
-    # 3 本が揃って challenge を探しに行くまで待たせ、探してから消すまでの間に割り込みが起きる状況を作る
-    barrier = Concurrent::CyclicBarrier.new(credentials.size)
-    allow(WebauthnChallenge).to receive(:consume).and_wrap_original { |original, **args| barrier.wait(5) && original.call(**args) }
+    hold_challenge_deletion_until(credentials.size)
 
     threads = credentials.map do |credential|
       Thread.new do

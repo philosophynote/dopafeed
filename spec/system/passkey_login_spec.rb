@@ -63,6 +63,27 @@ RSpec.describe "Passkey login", :webauthn, type: :system do
     expect(page).to have_current_path(weekly_path)
   end
 
+  it "開いたときに options を取れなくても、ボタンを押せば取り直して入れる" do
+    sign_in
+    add_passkey
+    without_keychain_suggestions
+    page.driver.browser.execute_cdp("Page.addScriptToEvaluateOnNewDocument", source: <<~JS)
+      const originalFetch = window.fetch
+      let failed = false
+      window.fetch = (url, init) => {
+        if (!failed && String(url).includes("options")) { failed = true; return Promise.reject(new TypeError("Load failed")) }
+        return originalFetch(url, init)
+      }
+    JS
+    sign_out
+    expect(page).to have_current_path(new_session_path)
+
+    click_on "パスキーでログイン"
+
+    expect(page).to have_current_path(root_path)
+    expect(Session.count).to eq(1)
+  end
+
   it "この端末に鍵が無ければ入れず、その場で知らせる" do
     create(:user)
     visit new_session_path
