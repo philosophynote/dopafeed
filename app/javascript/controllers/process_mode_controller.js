@@ -178,8 +178,8 @@ export default class extends Controller {
   }
 
   reset() {
-    const flow = this.element.querySelector("input[name=mode][value=flow]")
-    if (flow) flow.checked = true
+    const read = this.element.querySelector("input[name=mode][value=read]")
+    if (read) read.checked = true
     this.processing = false
     this.counted = new Set()
     this.late = new Set()

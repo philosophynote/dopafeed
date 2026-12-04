@@ -8,7 +8,8 @@ RSpec.describe "Sweep", type: :system do
     create(:article, title: "二本目", published_at: now - 2.hours)
     create(:article, title: "三本目", published_at: now - 3.hours)
     sign_in
-    enter_read_mode
+    # 読むモードでは一覧の下までスクロールすると上の行が流れるので、流れない処理モードで押す
+    enter_process_mode
     expect(sweep_button).to have_text("残り 3 件を片付ける")
 
     delete_row("二本目")

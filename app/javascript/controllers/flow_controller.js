@@ -8,7 +8,7 @@ const SCROLLEND_SUPPORTED = "onscrollend" in window
 
 // 流れた行は DOM から抜かずに薄くして残す。iOS 27 より前の Safari は overflow-anchor を持たず、画面の上の行を抜くと見ている行が跳ねる。
 // 行ごとには送らない。速く払い上げる間に送信が列に積み上がる。
-// 開くたび・戻るたびに流すで始めるが、見張りは空から始めるので、開いただけ・戻っただけでは消えない
+// 読むモードでは開くたび・戻るたびに流し始めるが、見張りは空から始めるので、開いただけ・戻っただけでは消えない
 export default class extends Controller {
   static targets = ["list", "form", "restoreForm", "restoreTemplate", "result"]
   static values = { submitTimeoutSeconds: Number }
@@ -75,7 +75,7 @@ export default class extends Controller {
   }
 
   toggle(event) {
-    const flowing = event.target.value === "flow"
+    const flowing = event.target.value !== "process"
     if (flowing === this.flowing) return
 
     if (flowing) return this.start()
