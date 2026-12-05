@@ -47,6 +47,14 @@ RSpec.describe "PasskeySessions", type: :request do
     expect(response).to have_http_status(:ok)
   end
 
+  it "署名の回数を数えない鍵（いつも 0 を返す。iCloud キーチェーンなど）でも、続けて入れる" do
+    2.times do
+      expect { log_in(assertion(sign_count: 0)) }.to change(Session, :count).by(1)
+      expect(response).to have_http_status(:ok)
+    end
+    expect(passkey.reload.sign_count).to eq(0)
+  end
+
   it "ログイン前に開こうとした画面へ戻す" do
     get learning_path
     log_in(assertion)

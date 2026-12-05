@@ -153,6 +153,14 @@ RSpec.describe "Passkeys", type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
+    it "鍵の id を、公開鍵と一緒に端末が作った鍵の id とすり替えた応答は保存しない" do
+      other_id = Base64.urlsafe_encode64(SecureRandom.random_bytes(16), padding: false)
+      credential = registered_credential.merge("id" => other_id, "rawId" => other_id)
+
+      expect { register(credential) }.not_to change(Passkey, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
     describe "壊れた応答" do
       encode = ->(bytes) { Base64.urlsafe_encode64(bytes, padding: false) }
       broken = {

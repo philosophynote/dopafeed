@@ -86,6 +86,26 @@ RSpec.describe "Passkey login", :webauthn, type: :system do
     expect(Session.count).to eq(1)
   end
 
+  it "ログイン画面を開いたまま challenge の期限を過ぎても、ボタンを押せば取り直して入れる" do
+    sign_in
+    add_passkey
+    without_keychain_suggestions
+    sign_out
+    expect(page).to have_current_path(new_session_path)
+
+    travel WebauthnChallenge::TTL + 1.minute do
+      page.execute_script(<<~JS, (WebauthnChallenge::TTL + 1.minute).in_milliseconds)
+        const realNow = Date.now
+        const shift = arguments[0]
+        Date.now = () => realNow() + shift
+      JS
+      click_on "パスキーでログイン"
+
+      expect(page).to have_current_path(root_path)
+    end
+    expect(Session.count).to eq(1)
+  end
+
   it "この端末に鍵が無ければ入れず、その場で知らせる" do
     create(:user)
     visit new_session_path

@@ -16,11 +16,25 @@ class PasskeySessionsController < ApplicationController
     challenge = WebauthnChallenge.consume(purpose: :authentication, holder: webauthn_holder)
     return render_ceremony_error unless challenge
 
-    passkey = verify_assertion(challenge, Passkey.all, require_user_handle: true)
+    credential, passkey = verify_assertion(challenge, Passkey.all, require_user_handle: true)
     return render_ceremony_error unless passkey
 
     session.delete(:webauthn_browser)
-    start_new_session_for passkey.user
+    return render_ceremony_error unless start_session_with(passkey, credential)
+
     render json: { location: after_authentication_url }
+  end
+
+  private
+
+  # 鍵を全部消す復旧と並ぶと、消した鍵でセッションができて残る。鍵が残っていることを確かめるのと
+  # セッションを作るのを同じトランザクションにし、SQLite の書き込みの錠で復旧の前か後かに分ける
+  def start_session_with(passkey, credential)
+    Passkey.transaction do
+      next false unless passkey.record_use(sign_count: credential.sign_count)
+
+      start_new_session_for passkey.user
+      true
+    end
   end
 end

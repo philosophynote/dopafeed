@@ -34,10 +34,14 @@ class PasskeysController < ApplicationController
 
   private
 
+  # gem は応答の id と rawId の一致しか見ず、公開鍵は署名された authenticatorData から取る。
+  # 保存する id がその公開鍵の鍵のものだと確かめないと、別の鍵の id で公開鍵を登録できてしまう
   def verified_registration(challenge)
     raw = credential_params
     with_untrusted_credential do
-      WebAuthn::Credential.from_create(raw).tap { |credential| credential.verify(challenge, user_verification: true) }
+      credential = WebAuthn::Credential.from_create(raw)
+      credential.verify(challenge, user_verification: true)
+      credential if credential.response.authenticator_data.credential.id == credential.raw_id
     end
   end
 end

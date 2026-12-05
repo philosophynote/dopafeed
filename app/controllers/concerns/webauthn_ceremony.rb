@@ -56,7 +56,7 @@ module WebauthnCeremony
   # 鍵を指定する認証（再認証）では仕様上 null を返してよく、持ち主は passkeys の絞り込みで確かめる
   def verify_assertion(challenge, passkeys, require_user_handle:)
     raw = credential_params
-    credential, passkey = with_untrusted_credential do
+    with_untrusted_credential do
       credential = WebAuthn::Credential.from_get(raw)
       passkey = passkeys.find_by(external_id: credential.id)
       next if passkey.nil?
@@ -65,10 +65,6 @@ module WebauthnCeremony
       credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
       [ credential, passkey ]
     end
-    return unless passkey
-
-    passkey.update!(sign_count: credential.sign_count, last_used_at: Time.current)
-    passkey
   end
 
   # 閉じた入口の文字列で確かめられると、盗まれた cookie とパスワードだけで鍵を足せてしまう
@@ -77,7 +73,8 @@ module WebauthnCeremony
     return false unless params[:credential]
 
     challenge = WebauthnChallenge.consume(purpose: :reauthentication, holder: webauthn_holder)
-    challenge.present? && verify_assertion(challenge, user.passkeys, require_user_handle: false).present?
+    credential, passkey = verify_assertion(challenge, user.passkeys, require_user_handle: false) if challenge
+    passkey.present? && passkey.record_use(sign_count: credential.sign_count)
   end
 
   def reauthentication_error_for(user)
