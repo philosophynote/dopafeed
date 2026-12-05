@@ -2,7 +2,7 @@ RSpec.describe "Swipe", type: :system do
   let(:now) { Time.current }
   let(:dismiss_ratio) { Dopamine.settings.dig(:swipe, :dismiss_threshold_ratio) }
 
-  it "読むモードでも行を左へ閾値の先まで引いて離すと、行が消えてトーストが出て未読数が減る。コンボには数えず、「元に戻す」で戻る" do
+  it "行を左へ閾値の先まで引いて離すと、行が消えてトーストが出て未読数が減り、「元に戻す」で戻る" do
     create(:article, title: "上の記事", published_at: now - 1.hour)
     create(:article, title: "引く記事", published_at: now - 2.hours)
     sign_in
@@ -25,7 +25,6 @@ RSpec.describe "Swipe", type: :system do
     expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を削除しました")
     expect(page).to have_no_css("article", text: "引く記事")
     expect(page).to have_css("[data-unread-badge]", text: "1")
-    expect(page).to have_no_css("[data-process-mode-target='combo']", visible: true)
     expect(Article.find_by!(title: "引く記事")).to be_dismissed
     expect(Reading.count).to eq(0)
     screenshot!("read-mode-deleted")
@@ -40,7 +39,6 @@ RSpec.describe "Swipe", type: :system do
     create_list(:article, 12)
     create(:article, title: "最後の記事", published_at: Time.zone.local(2026, 9, 1))
     sign_in
-    enter_process_mode
 
     delete_row(Article.order(published_at: :desc).first.title)
     toast = find("#toast [data-controller='toast']")
@@ -59,7 +57,6 @@ RSpec.describe "Swipe", type: :system do
       calls == 2 ? original.receiver.head(:service_unavailable) : original.call(*args)
     end
     sign_in
-    enter_process_mode
 
     delete_row("一枚目")
     first = Article.find_by!(title: "一枚目")
@@ -82,7 +79,6 @@ RSpec.describe "Swipe", type: :system do
       calls == 1 ? original.receiver.head(:service_unavailable) : original.call(*args)
     end
     sign_in
-    enter_process_mode
 
     delete_row("戻す記事")
     find("#toast").click_on("元に戻す")
@@ -100,7 +96,6 @@ RSpec.describe "Swipe", type: :system do
     create(:article, title: "上の記事", published_at: now - 1.hour)
     create(:article, title: "戻す記事", published_at: now - 2.hours)
     sign_in
-    enter_process_mode
 
     delete_row("戻す記事")
     toast = find("#toast [data-controller='toast']", text: "1 件を削除しました")
@@ -116,7 +111,6 @@ RSpec.describe "Swipe", type: :system do
     allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.deep_merge(toast: { visible_seconds: 1 }))
     create(:article, title: "消す記事", published_at: now - 1.hour)
     sign_in
-    enter_process_mode
 
     delete_row("消す記事")
     expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を削除しました")
@@ -264,7 +258,6 @@ RSpec.describe "Swipe", type: :system do
     create(:article, title: "一枚目", published_at: now - 1.hour)
     create(:article, title: "二枚目", published_at: now - 2.hours)
     sign_in
-    enter_process_mode
 
     delete_row("一枚目")
     delete_row("二枚目")
@@ -287,7 +280,6 @@ RSpec.describe "Swipe", type: :system do
       original.call(*args)
     end
     sign_in
-    enter_process_mode
 
     delete_row("一枚目")
     first = Article.find_by!(title: "一枚目")
@@ -322,7 +314,6 @@ RSpec.describe "Swipe", type: :system do
       original.call(*args)
     end
     sign_in
-    enter_process_mode
     # 応答を描くのを遅らせ、一枚目のトーストが出る前に二枚目の送信を始めさせる
     page.execute_script(<<~JS)
       document.addEventListener("turbo:before-stream-render", (event) => {
@@ -348,7 +339,6 @@ RSpec.describe "Swipe", type: :system do
     create(:article, title: "消した記事", published_at: now - 1.hour)
     create(:article, title: "次の記事", published_at: now - 2.hours)
     sign_in
-    enter_process_mode
 
     delete_row("消した記事")
     toast = find("#toast [data-controller='toast']", text: "1 件を削除しました")
@@ -365,17 +355,62 @@ RSpec.describe "Swipe", type: :system do
     expect(page).to have_css("article", text: "次の記事")
 
     page.execute_script("window.fetch = window.__fetch")
-    enter_process_mode
     delete_row("次の記事")
     # 列が取り消しの待ちの上限（30 秒）まで止まっていれば、ここで待ちきれない
     expect(page).to have_text("1 件を削除しました", wait: 5)
     expect(Article.find_by(title: "次の記事")).to be_dismissed
   end
 
+  it "流れ出した行をもう一度引いても送信は 1 本" do
+    create(:article, title: "二度引く記事", published_at: now - 1.hour)
+    create(:article, title: "残る記事", published_at: now - 2.hours)
+    sign_in
+    # 応答の描画を遅らせ、流れ出した行がまだ画面にある間にもう一度引く
+    page.execute_script(<<~JS)
+      window.__starts = 0
+      document.addEventListener("turbo:submit-start", () => window.__starts++)
+      document.addEventListener("turbo:before-stream-render", (event) => {
+        const render = event.detail.render
+        event.detail.render = (stream) => new Promise((resolve) => setTimeout(() => resolve(render(stream)), 500))
+      })
+    JS
+
+    delete_row("二度引く記事")
+    delete_row("二度引く記事")
+
+    expect(page).to have_css("#toast [data-controller='toast'][data-toast-swipe-value='1']")
+    expect(page).to have_css("article", count: 1)
+    expect(page.evaluate_script("window.__starts")).to eq(1)
+  end
+
+  it "保存の応答が待ちの上限を越えて戻った行は、先の送信が届くまで逆へ払い直せない。届けば保存だけが入る" do
+    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.deep_merge(swipe: { submit_timeout_seconds: 1 }))
+    create(:article, title: "一本目", published_at: now - 1.hour)
+    create(:article, title: "二本目", published_at: now - 2.hours)
+    sign_in
+    page.execute_script(<<~JS)
+      const original = window.fetch
+      window.fetch = (url, options) => (options?.method || "GET").toUpperCase() === "POST"
+        ? new Promise((resolve) => setTimeout(() => resolve(original(url, options)), 2500))
+        : original(url, options)
+    JS
+
+    save_row("一本目")
+    expect(page).to have_css("article", text: "一本目", wait: 2)
+    expect(page).to have_no_css("li.swipe-active")
+    width = card_width("一本目")
+    drag_card("一本目", from: [ width * 0.8, 40 ], to: [ width * 0.8 - width * dismiss_ratio * 1.3, 40 ], release: false)
+    expect(card_shift("一本目")).to eq(0)
+    drag_card("一本目", from: [ width * 0.8, 40 ], to: [ width * 0.8 - width * dismiss_ratio * 1.4, 40 ], down: false)
+
+    expect(page).to have_no_css("article", text: "一本目", wait: 5)
+    expect(Article.find_by!(title: "一本目")).to be_bookmarked
+    expect(Article.find_by!(title: "一本目")).not_to be_dismissed
+  end
+
   it "送れなかったら行が戻り、もう一度払える" do
     create(:article, title: "圏外の記事", published_at: now - 1.hour)
     sign_in
-    enter_process_mode
 
     page.execute_script(<<~JS)
       window.__fetch = window.fetch
@@ -399,7 +434,6 @@ RSpec.describe "Swipe", type: :system do
     create(:article, title: "待たせる記事", published_at: now - 1.hour)
     create(:article, title: "次の記事", published_at: now - 2.hours)
     sign_in
-    enter_process_mode
 
     # POST だけ応答も中断も返さない fetch にして、送信中のまま Turbo で設定へ移る（画面の移動は GET なので通す）
     page.execute_script(<<~JS)
@@ -415,7 +449,6 @@ RSpec.describe "Swipe", type: :system do
     expect(page).to have_css("article", text: "次の記事")
 
     page.execute_script("window.fetch = window.__fetch")
-    enter_process_mode
     delete_row("次の記事")
     expect(page).to have_text("1 件を削除しました")
     expect(Article.find_by(title: "次の記事")).to be_dismissed

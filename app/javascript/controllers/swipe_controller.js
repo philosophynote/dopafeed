@@ -113,14 +113,6 @@ export default class extends Controller {
     return [this.hasRailTarget && this.railTarget, this.hasSaveRailTarget && this.saveRailTarget].filter(Boolean)
   }
 
-  processing() {
-    return this.element.closest("[data-process-mode]") !== null
-  }
-
-  readTargetConnected(button) {
-    button.inert = this.processing()
-  }
-
   render(dx) {
     const progress = Math.min(1, Math.abs(dx) / this.threshold())
     const active = dx < 0 && this.hasRailTarget ? this.railTarget : dx > 0 && this.hasSaveRailTarget ? this.saveRailTarget : null
@@ -133,8 +125,7 @@ export default class extends Controller {
       rail.classList.toggle("swipe-armed", shown && progress >= 1)
     })
     // 鳴らすのは 1 回の引きで最初に閾値を越えた瞬間だけ（戻して越え直す間や、離して流れ出す間に鳴り直さない）
-    // 処理モードでは離したときのメロディが拍を刻むので、越えた瞬間の音を重ねない
-    if (this.tracking && progress >= 1 && !this.swipeSounded && !this.processing()) {
+    if (this.tracking && progress >= 1 && !this.swipeSounded) {
       this.swipeSounded = true
       play("swipe")
     }
@@ -166,22 +157,20 @@ export default class extends Controller {
   }
 
   // 先に送ると Turbo の差し替えで、流れ出す途中のカードが消えてしまう。
-  // 払った数は応答を待たずに離した時点で数えさせる。応答で数えると、続けて払ってすぐ「読む」に戻したとき列に並んだ分が抜ける
+  // 払った数は応答を待たずに離した時点で数えさせる。応答で数えると、列に並んだ分だけ節目の演出が払う指から遅れる
   flyOut(direction) {
     this.flying = true
     const form = direction > 0 ? this.saveFormTarget : this.formTarget
-    // 読むモードで swipe が鳴った引きは、離す前に「処理」へ切り替えられたらどちらにも数えない（melody を重ねて 1 件に 2 音鳴らさない）
-    const counted = !(this.processing() && this.swipeSounded)
-    if (counted) this.dispatch("processed", { detail: { form } })
-    this.settle(direction * this.cardTarget.offsetWidth * FLY_OUT_RATIO, () => this.submit(form, counted))
+    this.dispatch("processed", { detail: { form } })
+    this.settle(direction * this.cardTarget.offsetWidth * FLY_OUT_RATIO, () => this.submit(form))
   }
 
-  submit(form, counted) {
+  submit(form) {
     const done = (success, { timedOut = false } = {}) => {
       if (success) return
 
       noteSwipeFailed()
-      if (counted) this.dispatch("process-failed", { detail: { form } })
+      this.dispatch("process-failed", { detail: { form } })
       if (timedOut) this.holdUntilEnded(form)
       this.restore()
     }
@@ -257,7 +246,7 @@ export default class extends Controller {
     const swiped = this.swiped && event.detail > 0
     this.swiped = false
     event.preventDefault()
-    if (swiped || this.processing() || this.flying || this.opening || this.awaiting) return
+    if (swiped || this.flying || this.opening || this.awaiting) return
 
     play("tap")
     if (this.readTarget.tagName === "A") {
@@ -280,7 +269,7 @@ export default class extends Controller {
   detailTargetConnected() {
     if (!this.loaded()) return
 
-    const open = !this.processing() && ((this.awaiting && this.tap === latestTap) || this.readTarget.getAttribute("aria-expanded") === "true")
+    const open = (this.awaiting && this.tap === latestTap) || this.readTarget.getAttribute("aria-expanded") === "true"
     this.awaiting = false
     this.expand(open)
   }

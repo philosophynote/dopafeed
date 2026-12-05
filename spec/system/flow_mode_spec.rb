@@ -24,10 +24,8 @@ RSpec.describe "FlowMode", type: :system do
   it "読むモードで画面の上へ流れ切った行は、止まったときにまとめて削除され、薄く残る。トーストの「元に戻す」で戻った行は流し直さない" do
     create_articles(8)
     sign_in
-    switch = find("fieldset.process-mode-switch")
-    expect(switch.all("label").map { |label| label.text.lines.first.strip }).to eq(%w[読む 処理])
-    expect(switch).to have_checked_field("読む", visible: :all)
     header = find("header")
+    expect(header).to have_no_field(visible: :all)
     expect(header.evaluate_script("this.scrollWidth <= this.clientWidth")).to be(true)
     expect(header.find_link("設定").evaluate_script("this.getBoundingClientRect().right")).to be <= header.evaluate_script("this.getBoundingClientRect().right")
     expect(page.evaluate_script("document.documentElement.scrollWidth")).to eq(SystemScreen::SCREEN_SIZE[0])
@@ -70,10 +68,9 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("[data-unread-badge]", text: "7")
   end
 
-  it "Main を開くと読むモードで、開いただけでは何も消えない。切り替えずに画面の上へ送った行が流れる" do
+  it "Main を開くと流し始めるが、開いただけでは何も消えない。画面の上へ送った行が流れる" do
     create_articles(8)
     sign_in
-    expect(page).to have_checked_field("読む", visible: :all)
     expect(page).to have_css("[data-flow-mode]")
     expect(page).to have_css(".swipe-list > li", count: 8)
     expect(page).to have_no_css("li[data-flowed]", visible: :all)
@@ -86,31 +83,23 @@ RSpec.describe "FlowMode", type: :system do
     expect(dismissed_titles).to eq([ "記事 1", "記事 2", "記事 3" ])
   end
 
-  it "処理モードでは流れても消えず、読むモードに戻す前に上へ流れていた行も消さない。保存タブから戻っても開き直しても読むモードで始まり、流した行は出ない" do
+  it "保存タブから戻っても開き直しても流し続け、流した行は出ない" do
     create_articles(20)
     sign_in
-    enter_process_mode
-    scroll_past("記事 2")
-    # choose はラジオを画面に入れようとして一番上まで戻すので、スクロールを保ったまま切り替える
-    page.execute_script("document.querySelector('input[name=mode][value=read]').click()")
     wait_for_flow
-
     scroll_past("記事 3")
-    expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を流しました")
-    expect(dismissed_titles).to eq([ "記事 3" ])
+    expect(page).to have_css("#toast [data-controller='toast']", text: "3 件を流しました")
 
     find("nav", text: "保存").click_on("保存")
     expect(page).to have_current_path(saved_path)
     page.go_back
     expect(page).to have_css("article h2", text: "記事 4")
     expect(page).to have_no_css("article h2", text: "記事 3")
-    expect(page).to have_checked_field("読む", visible: :all)
     expect(page).to have_css("[data-flow-mode]")
 
     visit root_path
-    expect(page).to have_checked_field("読む", visible: :all)
     expect(page).to have_css("[data-flow-mode]")
-    expect(page).to have_css("article h2", text: "記事 2")
+    expect(page).to have_css("article h2", text: "記事 4")
     expect(page).to have_no_css("article h2", text: "記事 3")
     expect(page).to have_no_css("li[data-flowed]", visible: :all)
   end
@@ -118,8 +107,13 @@ RSpec.describe "FlowMode", type: :system do
   it "別の画面から戻ったとき、戻った時点で画面の上にあった行は、一度画面に入るまで流さない" do
     create_articles(20)
     sign_in
-    enter_process_mode
+    wait_for_flow
+    # キーボードで動かした分は流れないので、流さずに 3 本目まで送ってから離れる
+    page.execute_script("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }))")
     scroll_past("記事 3")
+    # 押す指の pointerdown で keyboard が解ける。その前に、送った分の見張りの通知を受け切る
+    page.evaluate_async_script("requestAnimationFrame(() => requestAnimationFrame(arguments[0]))")
+    expect(page).to have_no_css("li[data-flowed]", visible: :all)
     find("nav", text: "保存").click_on("保存")
     expect(page).to have_current_path(saved_path)
 
@@ -253,7 +247,7 @@ RSpec.describe "FlowMode", type: :system do
     [ zenn, qiita ]
   end
 
-  it "絞ったフィードを流し切ると「先頭に戻る」が出て、押すと先頭に戻り、選んでいるチップにフォーカスが移る。読むモードのままで、新たに流れない" do
+  it "絞ったフィードを流し切ると「先頭に戻る」が出て、押すと先頭に戻り、選んでいるチップにフォーカスが移る。新たに流れない" do
     zenn, = zenn_and_qiita
     sign_in
     visit root_path(feed: zenn.id)
@@ -277,8 +271,8 @@ RSpec.describe "FlowMode", type: :system do
     expect(dismissed_titles).to eq([ "Zenn 1", "Zenn 2", "Zenn 3" ])
   end
 
-  it "流さずに残した行があっても、一番下まで来れば「先頭に戻る」が出る（「全部流した。」は出ない）" do
-    create_articles(3)
+  it "流さずに残した行があっても、一番下まで来れば「先頭に戻る」が出る（「全部流した。」は出ない）。チップが無ければ、押すと流していない一番上の行にフォーカスが移る" do
+    create_articles(3, feed: create(:feed))
     sign_in
     wait_for_flow
     expand("記事 1")
@@ -287,20 +281,28 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
     expect(page).to have_button("先頭に戻る")
     expect(page).to have_no_text("全部流した。")
+
+    click_on "先頭に戻る"
+    wait_for_scroll_top
+    expect(page.evaluate_script("document.activeElement.matches(\"[data-swipe-target~='read']\")")).to be(true)
+    expect(page.evaluate_script("document.activeElement.closest('li').textContent")).to include("記事 1")
   end
 
-  it "処理モードでは一番下まで来ても何も消えず、「先頭に戻る」は出ない" do
-    create_articles(3)
+  it "チップが無く全部流したとき、「先頭に戻る」を押すと一番上の薄い行の「戻す」にフォーカスが移る" do
+    create_articles(3, feed: create(:feed))
     sign_in
-    enter_process_mode
+    wait_for_flow
 
     scroll_to_end
-    expect(page).to have_no_button("先頭に戻る")
-    expect(page).to have_no_css("li[data-flowed]", visible: :all)
-    expect(dismissed_titles).to be_empty
+    expect(page).to have_text("全部流した。")
+    click_on "先頭に戻る"
+    wait_for_scroll_top
+    expect(page.evaluate_script("document.activeElement.closest('li')?.textContent")).to include("記事 1")
+    expect(page.evaluate_script("document.activeElement.classList.contains('flow-restore')")).to be(true)
+    expect(within_screen?(".swipe-list > li:first-child")).to be(true)
   end
 
-  it "「次は Qiita 5 件を流す」を押すと、スクロールが止まる前でも今のフィードの流した分を送り切ってから、読むモードのまま Qiita を開く。再読込しても読むで始まる" do
+  it "「次は Qiita 5 件を流す」を押すと、スクロールが止まる前でも今のフィードの流した分を送り切ってから、Qiita を開いて流し始める。再読込しても流す" do
     zenn, qiita = zenn_and_qiita
     sign_in
     visit root_path(feed: zenn.id)
@@ -313,7 +315,6 @@ RSpec.describe "FlowMode", type: :system do
     find(".flow-end").click_on("次は Qiita 5 件を流す")
     expect(page).to have_current_path(root_path(feed: qiita.id))
     expect(page).to have_css("article h2", text: "Qiita 1")
-    expect(page).to have_checked_field("読む", visible: :all)
     expect(page).to have_css("[data-flow-mode]")
     expect(dismissed_titles).to eq([ "Zenn 1", "Zenn 2", "Zenn 3" ])
     expect(page).to have_no_link(text: /次は/)
@@ -324,7 +325,6 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
 
     visit current_url
-    expect(page).to have_checked_field("読む", visible: :all)
     expect(page).to have_css("[data-flow-mode]")
   end
 
@@ -413,7 +413,7 @@ RSpec.describe "FlowMode", type: :system do
     JS
   end
 
-  it "片付けて元に戻した行は、「処理」に切り替えても消えない" do
+  it "片付けて元に戻した行は、その後スクロールしても流さない" do
     create_articles(3)
     sign_in
     wait_for_flow
@@ -423,7 +423,7 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("#toast [data-controller='toast']", text: "3 件を片付けました")
     find("#toast").click_on("元に戻す")
     expect(page).to have_css("article h2", text: "記事 3")
-    choose "処理", allow_label_click: true
+    scroll_to_end
 
     expect(flow_submits_after_settling).to eq(0)
     expect(dismissed_titles).to be_empty

@@ -8,15 +8,13 @@ RSpec.describe "Sweep", type: :system do
     create(:article, title: "二本目", published_at: now - 2.hours)
     create(:article, title: "三本目", published_at: now - 3.hours)
     sign_in
-    # 読むモードでは一覧の下までスクロールすると上の行が流れるので、流れない処理モードで押す
-    enter_process_mode
+    # 3 本ならボタンは開いた画面に入っている。スクロールすると上の行が流れる
     expect(sweep_button).to have_text("残り 3 件を片付ける")
 
     delete_row("二本目")
     expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を削除しました")
     expect(sweep_button).to have_text("残り 2 件を片付ける")
     latest = create(:article, title: "後から届いた記事", published_at: now)
-    page.execute_script("window.scrollTo(0, document.documentElement.scrollHeight)")
     screenshot!("button")
 
     sweep_button.click
@@ -35,38 +33,6 @@ RSpec.describe "Sweep", type: :system do
     expect(sweep_button).to have_text("残り 2 件を片付ける")
     expect(page).to have_css("[data-unread-badge]", text: "3")
     expect(Article.find_by!(title: "二本目")).to be_dismissed
-  end
-
-  it "処理モードで片付けても、コンボとリザルトには数えない" do
-    create(:article, title: "払う記事", published_at: now - 1.hour)
-    create(:article, title: "残る記事", published_at: now - 2.hours)
-    sign_in
-    enter_process_mode
-    delete_row("払う記事")
-    expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を削除しました")
-    expect(find("[data-process-mode-target='combo']")).to have_text("1 COMBO", normalize_ws: true)
-
-    sweep_button.click
-    expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を片付けました")
-    expect(find("[data-process-mode-target='combo']")).to have_text("1 COMBO", normalize_ws: true)
-
-    choose "読む", allow_label_click: true
-    expect(find("dialog[open]", text: "リザルト")).to have_text("1 件 処理した", normalize_ws: true)
-  end
-
-  it "処理モードで片付けを元に戻しても、コンボは減らない" do
-    create(:article, title: "払う記事", published_at: now - 1.hour)
-    create(:article, title: "残る記事", published_at: now - 2.hours)
-    sign_in
-    enter_process_mode
-    delete_row("払う記事")
-    expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を削除しました")
-
-    sweep_button.click
-    expect(page).to have_css("#toast [data-controller='toast']", text: "1 件を片付けました")
-    find("#toast").click_on("元に戻す")
-    expect(page).to have_css("article", text: "残る記事")
-    expect(find("[data-process-mode-target='combo']")).to have_text("1 COMBO", normalize_ws: true)
   end
 
   it "一覧の中で読み終えた行は数えず、残りを片付けるとボタンが消える" do

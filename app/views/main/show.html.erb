@@ -1,20 +1,9 @@
-<div data-controller="process-mode flow milestone" data-flow-submit-timeout-seconds-value="<%= Dopamine.settings.dig(:swipe, :submit_timeout_seconds) %>" data-process-mode-small-every-value="<%= Dopamine.settings.dig(:delete_mode, :combo_small_every).to_i %>" data-process-mode-large-every-value="<%= Dopamine.settings.dig(:delete_mode, :combo_large_every).to_i %>" data-milestone-small-every-value="<%= Dopamine.settings.dig(:delete_mode, :combo_small_every).to_i %>" data-milestone-large-every-value="<%= Dopamine.settings.dig(:delete_mode, :combo_large_every).to_i %>" data-action="turbo:before-cache@document->process-mode#reset pageshow@window->process-mode#reset swipe:processed->process-mode#processed swipe:process-failed->process-mode#processFailed turbo:submit-end@document->process-mode#submitted turbo:before-cache@document->flow#reset pageshow@window->flow#reset turbo:submit-start@document->flow#noteSubmit turbo:submit-end@document->flow#noteSubmitEnd click->flow#noteTap scrollend@window->flow#settled keydown@window->flow#noteKeyboard pointerdown@window->flow#notePointer touchstart@window->flow#notePointer:passive wheel@window->flow#notePointer:passive swipe:processed->milestone#swiped swipe:process-failed->milestone#swipeFailed flow:flowed->milestone#flowed turbo:submit-end@document->milestone#submitted turbo:before-cache@document->milestone#reset pageshow@window->milestone#reset">
-<%# 切り替えを別の行に置くと、一画面に入る記事の行が 1 本減る %>
+<div data-controller="flow milestone" data-flow-submit-timeout-seconds-value="<%= Dopamine.settings.dig(:swipe, :submit_timeout_seconds) %>" data-milestone-small-every-value="<%= Dopamine.settings.dig(:delete_mode, :combo_small_every).to_i %>" data-milestone-large-every-value="<%= Dopamine.settings.dig(:delete_mode, :combo_large_every).to_i %>" data-action="turbo:before-cache@document->flow#reset pageshow@window->flow#reset turbo:submit-start@document->flow#noteSubmit turbo:submit-end@document->flow#noteSubmitEnd click->flow#noteTap scrollend@window->flow#settled keydown@window->flow#noteKeyboard pointerdown@window->flow#notePointer touchstart@window->flow#notePointer:passive wheel@window->flow#notePointer:passive swipe:processed->milestone#swiped swipe:process-failed->milestone#swipeFailed flow:flowed->milestone#flowed turbo:submit-end@document->milestone#submitted turbo:before-cache@document->milestone#reset pageshow@window->milestone#reset">
 <header class="flex items-center justify-between gap-2">
   <h1 class="text-2xl font-black tracking-tight">
     <span class="text-orange-500">Dopa</span>Feed
   </h1>
-  <% unless @articles.empty? %>
-    <fieldset class="process-mode-switch ml-auto flex rounded-xl bg-gray-200/70 p-0.5 text-sm font-bold text-gray-600 [&[hidden]]:hidden" data-process-mode-target="switch" data-action="change->process-mode#toggle change->flow#toggle">
-      <legend class="sr-only">モード</legend>
-      <% [ %w[read 読む], %w[process 処理] ].each do |value, label| %>
-        <label class="flex h-11 w-14 cursor-pointer items-center justify-center rounded-[10px] has-checked:bg-white has-checked:text-gray-900 has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-orange-500">
-          <input type="radio" name="mode" value="<%= value %>" class="sr-only" autocomplete="off" <%= "checked" if value == "read" %>><%= label %>
-        </label>
-      <% end %>
-    </fieldset>
-  <% end %>
-  <div class="flex shrink-0 items-center <%= "ml-auto" if @articles.empty? %>">
+  <div class="ml-auto flex shrink-0 items-center">
     <%= link_to new_feed_path(from: "main"), class: "flex h-11 w-11 items-center justify-center rounded-full text-orange-600 hover:bg-white", title: "フィードを追加", data: { turbo_frame: "turbo_add_feed" } do %>
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
       <span class="sr-only">フィードを追加</span>
@@ -30,26 +19,12 @@
   <%= render "feed_filter", feeds: @filter_feeds, counts: @feed_unread_counts, unread_count: @unread_count, current_feed: @current_feed, filtering: @filtering %>
 <% end %>
 
-<%# 処理モードの間はステータスの行にコンボを重ねる。別の行を足すと、一画面に入る記事の行が減る %>
-<div class="relative">
-  <div data-process-mode-target="status"><%= render "status_card" %></div>
-  <% unless @articles.empty? %>
-    <p class="process-mode-only absolute inset-0" data-process-mode-target="combo" aria-live="polite" aria-atomic="true">
-      <span class="combo-band relative flex h-full items-center justify-center gap-2 rounded-2xl bg-gray-900 text-white shadow-sm" data-process-mode-target="band">
-        <span class="text-2xl font-black tabular-nums" data-process-mode-target="count">0</span>
-        <span class="combo-label text-sm font-bold tracking-widest text-orange-300">COMBO</span>
-        <%# 文字が出るたびに数字が横へずれないよう、帯の右端に浮かせる %>
-        <span class="combo-cheer absolute right-4 top-1/2 -translate-y-1/2 font-black italic" data-process-mode-target="cheer"></span>
-        <span class="combo-burst pointer-events-none absolute inset-0" data-process-mode-target="burst" aria-hidden="true"><% 10.times { |i| %><span style="--i: <%= i %>"></span><% } %></span>
-      </span>
-    </p>
-  <% end %>
-</div>
+<%= render "status_card" %>
 
 <% unless @articles.empty? %>
   <div class="pointer-events-none fixed inset-x-0 top-1/3 z-30 flex h-40 items-center justify-center overflow-hidden">
     <p class="milestone-cheer font-black italic" data-milestone-target="cheer" data-action="animationend->milestone#finished" aria-live="polite" aria-atomic="true"></p>
-    <span class="combo-burst absolute inset-0" data-milestone-target="burst" aria-hidden="true"><% 10.times { |i| %><span style="--i: <%= i %>"></span><% } %></span>
+    <span class="milestone-burst absolute inset-0" data-milestone-target="burst" aria-hidden="true"><% 10.times { |i| %><span style="--i: <%= i %>"></span><% } %></span>
   </div>
 <% end %>
 
@@ -58,7 +33,7 @@
     <%= render "empty", feed: @current_feed, filtering: @filtering %>
   <% else %>
     <div data-controller="sweep" data-sweep-submit-timeout-seconds-value="<%= Dopamine.settings.dig(:swipe, :submit_timeout_seconds) %>">
-    <ul class="swipe-list divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white shadow-sm" data-process-mode-target="list" data-sweep-target="list" data-flow-target="list"
+    <ul class="swipe-list divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white shadow-sm" data-sweep-target="list" data-flow-target="list"
         data-controller="accordion" data-action="swipe:expanded->accordion#collapseOthers">
       <% @articles.each do |article| %>
         <%= render "article_card", article: article %>
@@ -113,34 +88,6 @@
     <div id="flow-results" hidden></div>
   <% end %>
 </section>
-
-<% unless @articles.empty? %>
-  <dialog class="process-result m-auto w-[min(20rem,calc(100%-2rem))] rounded-3xl bg-white p-0 text-center text-gray-900 shadow-xl backdrop:bg-black/50"
-          data-process-mode-target="result" data-action="click->process-mode#closeOnBackdrop" aria-labelledby="process-result-title">
-    <div class="p-6">
-      <h2 id="process-result-title" class="text-sm font-bold tracking-widest text-orange-600">リザルト</h2>
-      <p class="mt-2 flex items-baseline justify-center gap-1">
-        <span class="text-6xl font-black tabular-nums" data-process-mode-target="resultCount">0</span>
-        <span class="text-xl font-bold">件</span>
-      </p>
-      <p class="text-sm text-gray-500">処理した</p>
-      <p class="mt-1 text-sm font-bold tabular-nums text-gray-700" data-process-mode-target="resultBreakdown"></p>
-      <dl class="mt-5 grid grid-cols-2 gap-2 text-left">
-        <div class="rounded-2xl bg-gray-100 px-3 py-2">
-          <dt class="text-xs text-gray-500">タイム</dt>
-          <dd class="text-lg font-bold tabular-nums" data-process-mode-target="resultTime"></dd>
-        </div>
-        <div class="rounded-2xl bg-gray-100 px-3 py-2">
-          <dt class="text-xs text-gray-500">1 件あたり</dt>
-          <dd class="text-lg font-bold tabular-nums" data-process-mode-target="resultPace"></dd>
-        </div>
-      </dl>
-      <form method="dialog" class="mt-5">
-        <button class="h-11 w-full rounded-xl bg-orange-500 font-bold text-white active:bg-orange-600">閉じる</button>
-      </form>
-    </div>
-  </dialog>
-<% end %>
 </div>
 
 <%= render "tab_bar" %>
