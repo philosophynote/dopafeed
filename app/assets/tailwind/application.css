@@ -111,6 +111,50 @@
   .combo-band.is-nice, .combo-band.is-great, .combo-band.is-great.is-nice, .combo-cheer.is-nice, .combo-cheer.is-great { animation: none; }
   .combo-burst span { display: none; }
 }
+/* 読むモードには帯が無いので、文字の色と火花で段を分ける */
+.milestone-cheer {
+  font-size: 3rem;
+  line-height: 1;
+  opacity: 0;
+  text-shadow: 0 2px 0.75rem rgb(0 0 0 / 0.25);
+}
+.milestone-cheer.is-good {
+  color: var(--color-orange-500);
+  animation: milestone-pop 0.9s ease-out both;
+}
+.milestone-cheer.is-great,
+.milestone-cheer.is-fantastic {
+  background-size: 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 0.5rem rgb(0 0 0 / 0.3));
+}
+.milestone-cheer.is-great {
+  font-size: 3.75rem;
+  background-image: linear-gradient(90deg, #ff2e6b, #ff9f1c, #ffd166, #34d399, #3b82f6, #8b5cf6, #ff2e6b);
+  animation: milestone-pop 1.4s cubic-bezier(0.2, 0.9, 0.3, 1.4) both, fever-flow 2s linear infinite;
+}
+.milestone-cheer.is-fantastic {
+  background-image: linear-gradient(135deg, #ffd166, #ff9f1c 45%, #fff3c4 60%, #ff9f1c);
+  animation: milestone-pop 1.2s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+@keyframes milestone-pop {
+  0% { opacity: 0; transform: scale(0.4) rotate(-8deg); }
+  25% { opacity: 1; transform: scale(1.1) rotate(0); }
+  40% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* 動きを減らす設定でも残し続けると一覧の上に居座るので、動かさずに薄れて消す */
+@keyframes milestone-fade {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .milestone-cheer.is-good, .milestone-cheer.is-great, .milestone-cheer.is-fantastic { animation: milestone-fade 1.4s linear both; }
+}
 /* 処理モードでは行のタップを「読む」にしない。払う指が引かずに離れても、読みと判定に化けない */
 [data-process-mode] [data-swipe-target="read"] {
   pointer-events: none;

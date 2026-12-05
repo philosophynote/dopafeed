@@ -226,15 +226,18 @@ export default class extends Controller {
   // （その行の「戻す」で、ほかで付いた削除まで外さないため）
   resultTargetConnected(result) {
     const flowed = new Set(result.dataset.flowed.split(" ").filter(Boolean).map((id) => `${ROW_ID_PREFIX}${id}`))
+    const sent = []
     result.dataset.requested.split(" ").filter(Boolean).forEach((id) => {
       const rowId = `${ROW_ID_PREFIX}${id}`
       if (flowed.has(rowId)) {
         document.getElementById(rowId)?.setAttribute("data-flowed", "sent")
+        sent.push(id)
       } else {
         this.unflow(rowId)
       }
     })
     result.remove()
+    if (sent.length > 0) this.dispatch("flowed", { detail: { ids: sent } })
   }
 
   // 払った行・片付けた行は跡に替わり、トーストの「元に戻す」でしか戻せない。押していない流しのトーストで置き換えない（流した行は薄い行のタップで戻せる）

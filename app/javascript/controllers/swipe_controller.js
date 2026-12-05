@@ -166,12 +166,12 @@ export default class extends Controller {
   }
 
   // 先に送ると Turbo の差し替えで、流れ出す途中のカードが消えてしまう。
-  // 処理モードの数は応答を待たずに離した時点で数えさせる。応答で数えると、続けて払ってすぐ「読む」に戻したとき列に並んだ分が抜ける
+  // 払った数は応答を待たずに離した時点で数えさせる。応答で数えると、続けて払ってすぐ「読む」に戻したとき列に並んだ分が抜ける
   flyOut(direction) {
     this.flying = true
     const form = direction > 0 ? this.saveFormTarget : this.formTarget
-    // 読むモードで swipe が鳴った引きは、離す前に「処理」へ切り替えられても数えない（melody を重ねて 1 件に 2 音鳴らさない）
-    const counted = this.processing() && !this.swipeSounded
+    // 読むモードで swipe が鳴った引きは、離す前に「処理」へ切り替えられたらどちらにも数えない（melody を重ねて 1 件に 2 音鳴らさない）
+    const counted = !(this.processing() && this.swipeSounded)
     if (counted) this.dispatch("processed", { detail: { form } })
     this.settle(direction * this.cardTarget.offsetWidth * FLY_OUT_RATIO, () => this.submit(form, counted))
   }
