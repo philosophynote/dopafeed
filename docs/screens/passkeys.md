@@ -22,6 +22,7 @@ Face ID・パスコードでログインする鍵（パスキー）を足す・�
 - Given 誤ったパスワード When 追加・外す Then challenge を出さず・外さず、「パスワードが違います」
 - Given 3 分以内にパスワードの確認を 10 回 When 11 回目 Then 通さない（追加は 429、外すは「試行が多すぎます」）
 - Given 期限切れ・別セッション・使用済みの challenge、別の origin の応答、本人確認を経ていない応答、壊れた応答 When 送る Then 保存しない（422、500 にしない）
+- Given 応答の鍵の id を、公開鍵と一緒に端末が作った鍵の id とすり替えた When 送る Then 保存しない（422）
 - Given 同じ challenge への完了要求が同時に 3 本 When 届く Then 保存は 1 本だけ
 - Given 他のユーザーのパスキー When 外す Then 404
 - Given 390 幅 When 開く・追加する・⋯ を開く Then 横にはみ出さず、押せるものは 44px 以上
