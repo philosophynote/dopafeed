@@ -44,18 +44,9 @@ RSpec.describe WebauthnChallenge do
 
     it "同時に消費しても成功は 1 件だけ" do
       challenge = issue
-      ready = Concurrent::CountDownLatch.new(5)
-      go = Concurrent::CountDownLatch.new(1)
+      hold_challenge_deletion_until(5)
 
-      threads = Array.new(5) do
-        Thread.new do
-          ready.count_down
-          go.wait
-          WebauthnChallenge.consume(purpose: :registration, holder: holder)
-        end
-      end
-      ready.wait
-      go.count_down
+      threads = Array.new(5) { Thread.new { WebauthnChallenge.consume(purpose: :registration, holder: holder) } }
 
       expect(threads.map(&:value).compact).to eq([ challenge ])
     end

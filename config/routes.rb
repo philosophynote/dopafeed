@@ -13,6 +13,8 @@ Rails.application.routes.draw do
     resource :enablement, only: :update, module: :personas
   end
   resource :install, only: :show, controller: :install
+  resources :passkeys, only: %i[index create destroy]
+  resource :passkey_registration, only: :create
   resource :push_subscription, only: [ :create, :destroy ]
   resource :daily_goal, only: :show
   resource :saved, only: :show, controller: :saved
