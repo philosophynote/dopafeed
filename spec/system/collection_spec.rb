@@ -194,6 +194,127 @@ RSpec.describe "Collection", type: :system do
     expect(overflow).to be_empty, "裏からはみ出した: #{overflow.inspect}"
   end
 
+  it "横向き（844×390）では、拡大したカードが横長になって上の段とタブバーの間に収まり、返すとレーダーと要約が横に並んではみ出さない", landscape: true do
+    reading = card(title: "横向きで見る、390 幅なら 2 行に折り返されるくらいの長い見出しの記事", completed_at: 1.hour.ago, tier: rare, image_url: sample_image_path,
+                   summary: [ "・#{"あ" * 40}", "・ActiveRecord::ConnectionAdapters::SQLite3Adapter::DatabaseStatements", "・#{"い" * 40}" ].join("\n"))
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    visit card_path(reading)
+
+    page.document.synchronize do
+      width = page.evaluate_script("document.documentElement.clientWidth")
+      raise Capybara::ExpectationNotMet, "viewport #{width}px" unless width == SystemScreen::LANDSCAPE_SIZE[0]
+    end
+    box = page.evaluate_script(<<~JS)
+      (() => {
+        const card = document.querySelector("[data-foil-card]").getBoundingClientRect()
+        const header = document.querySelector("header").getBoundingClientRect()
+        const read = Array.from(document.querySelectorAll("p")).find((p) => p.textContent.includes("に読了") && p.getClientRects().length > 0).getBoundingClientRect()
+        const front = document.querySelector("[data-card-front]").getBoundingClientRect()
+        const inFront = Array.from(document.querySelectorAll("[data-card-front] [data-rarity-band], [data-card-front] [data-card-score], [data-card-front] h1")).every((el) => {
+          const r = el.getBoundingClientRect(); return r.top >= front.top && r.bottom <= front.bottom && r.left >= front.left && r.right <= front.right
+        })
+        const main = getComputedStyle(document.querySelector("main"))
+        const room = document.querySelector("main").clientWidth - parseFloat(main.paddingLeft) - parseFloat(main.paddingRight)
+        return { width: card.width, height: card.height, room, top: card.top, bottom: card.bottom, headerBottom: header.bottom, readInHeader: read.top >= header.top && read.bottom <= header.bottom,
+                 tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top, inFront }
+      })()
+    JS
+    expect(box["width"]).to be_within(1).of([ box["room"], box["height"] * 2.2 ].min), "横向きのカードは本文の幅か高さの 2.2 倍の狭い方まで広がる: #{box.inspect}"
+    expect(box["width"]).to be > 448, "本文の幅の上限（縦向きの max-w-md）が外れていない"
+    expect(box["top"]).to be >= box["headerBottom"]
+    expect(box["bottom"]).to be <= box["tabTop"], "カードがタブバーに隠れる: #{box.inspect}"
+    expect(box["readInHeader"]).to be(true), "読了日は上の段に置く"
+    expect(box["inFront"]).to be(true), "表の帯・札・見出しがカードからはみ出す"
+    expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
+    small = page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll("a, button")).filter(el => el.getClientRects().length > 0).map(el => {
+        const r = el.getBoundingClientRect();
+        return [el.textContent.trim() || el.getAttribute("aria-label"), Math.round(r.width), Math.round(r.height)];
+      }).filter(([, w, h]) => w < 44 || h < 44)
+    JS
+    expect(small).to be_empty, "44px 未満のタップ領域: #{small.inspect}"
+    screenshot!("front")
+
+    find("[data-foil-card] button").click
+    flip_settled!
+    expect(flip_state["pressed"]).to eq("true")
+    back = page.evaluate_script(<<~JS)
+      (() => {
+        const back = document.querySelector("[data-card-back]").getBoundingClientRect()
+        const chart = document.querySelector("[data-card-back] svg[role='img']").getBoundingClientRect()
+        const summary = document.querySelector("[data-card-back] section").getBoundingClientRect()
+        const outside = Array.from(document.querySelectorAll("[data-card-back] > :not([aria-hidden]), [data-card-back] li span:last-child, [data-card-back] svg text")).filter((el) => {
+          const r = el.getBoundingClientRect()
+          return r.top < back.top || r.bottom > back.bottom || r.left < back.left || r.right > back.right || (el.tagName === "SPAN" && el.scrollWidth > el.clientWidth + 1)
+        }).map((el) => el.tagName + " " + el.textContent.trim().slice(0, 10))
+        const cut = Array.from(document.querySelectorAll("[data-card-back] li span:last-child")).filter((el) => /^[あい]+$/.test(el.textContent.trim()) && el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent.trim().slice(0, 3))
+        return { sideBySide: summary.left >= chart.right, outside, cut }
+      })()
+    JS
+    expect(back["sideBySide"]).to be(true), "レーダーと要約が横に並んでいない"
+    expect(back["outside"]).to be_empty, "裏からはみ出した: #{back["outside"].inspect}"
+    expect(back["cut"]).to be_empty, "40 字の要約の行が途中で切れている: #{back["cut"].inspect}"
+    screenshot!("back")
+  end
+
+  it "横向きのホーム画面アプリ（ノッチ側の安全域 47px・下 21px）でも、カードは安全域を避けてタブバーより上に収まり、40 字の要約が切れない", landscape: true do
+    reading = card(title: "安全域のある横向き", completed_at: 1.hour.ago, tier: rare, image_url: sample_image_path, summary: Array.new(3) { "・#{"あ" * 40}" }.join("\n"))
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    page.driver.browser.execute_cdp("Emulation.setSafeAreaInsetsOverride", insets: { top: 0, left: 47, right: 47, bottom: 21 })
+    visit card_path(reading)
+
+    box = page.evaluate_script(<<~JS)
+      (() => {
+        const card = document.querySelector("[data-foil-card]").getBoundingClientRect()
+        const back = document.querySelector("[data-foil-card] a, header a").getBoundingClientRect()
+        return { left: card.left, right: card.right, bottom: card.bottom, backLeft: back.left, width: innerWidth, tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }
+      })()
+    JS
+    expect(box["backLeft"]).to be >= 47 - 8, "「図鑑へ戻る」がノッチ側の安全域にかかる: #{box.inspect}"
+    expect(box["left"]).to be >= 47
+    expect(box["right"]).to be <= box["width"] - 47
+    expect(box["bottom"]).to be <= box["tabTop"], "カードがタブバーに隠れる: #{box.inspect}"
+
+    find("[data-foil-card] button").click
+    flip_settled!
+    cut = page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll("[data-card-back] li span:last-child")).filter((el) => el.scrollHeight > el.clientHeight + 1).length
+    JS
+    expect(cut).to eq(0), "40 字の要約の行が途中で切れている"
+    screenshot!("back")
+  end
+
+  it "バーが出たままの低い横向き（844×300）では、カードは縮みすぎず、縦に送ればタブバーより上で 40 字の要約を切らずに読める", landscape: :low do
+    reading = card(title: "低い横向き", completed_at: 1.hour.ago, tier: rare, image_url: sample_image_path, summary: Array.new(3) { "・#{"あ" * 40}" }.join("\n"))
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    visit card_path(reading)
+
+    page.document.synchronize do
+      height = page.evaluate_script("innerHeight")
+      raise Capybara::ExpectationNotMet, "viewport height #{height}px" unless height == SystemScreen::LOW_LANDSCAPE_SIZE[1]
+    end
+    find("[data-foil-card] button").click
+    flip_settled!
+    page.execute_script("window.scrollTo(0, document.documentElement.scrollHeight)")
+    back = page.evaluate_script(<<~JS)
+      (() => {
+        const back = document.querySelector("[data-card-back]").getBoundingClientRect()
+        const outside = Array.from(document.querySelectorAll("[data-card-back] > :not([aria-hidden]), [data-card-back] li span:last-child")).filter((el) => {
+          const r = el.getBoundingClientRect(); return r.top < back.top || r.bottom > back.bottom
+        }).map((el) => el.tagName + " " + el.textContent.trim().slice(0, 10))
+        const cut = Array.from(document.querySelectorAll("[data-card-back] li span:last-child")).filter((el) => el.scrollHeight > el.clientHeight + 1).length
+        return { outside, cut, bottom: back.bottom, tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }
+      })()
+    JS
+    expect(back["cut"]).to eq(0), "40 字の要約の行が途中で切れている"
+    expect(back["outside"]).to be_empty, "裏からはみ出した: #{back["outside"].inspect}"
+    expect(back["bottom"]).to be <= back["tabTop"], "下まで送ってもカードがタブバーに隠れる: #{back.inspect}"
+    screenshot!("back")
+  end
+
   it "動きを減らす設定では、拡大したカードを回さずに裏へ切り替える" do
     reading = card(title: "回さない記事", completed_at: 1.hour.ago, tier: rare)
     create(:article_judgment, article: reading.article, **scores_for(rare))
@@ -226,7 +347,7 @@ RSpec.describe "Collection", type: :system do
     box = page.evaluate_script(<<~JS)
       (() => {
         const r = document.querySelector("[data-foil-card]").getBoundingClientRect()
-        const read = Array.from(document.querySelectorAll("p")).find((p) => p.textContent.includes("に読了")).getBoundingClientRect()
+        const read = Array.from(document.querySelectorAll("p")).find((p) => p.textContent.includes("に読了") && p.getClientRects().length > 0).getBoundingClientRect()
         return { left: r.left, right: r.right, width: r.width, height: r.height, bottom: read.bottom, tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }
       })()
     JS

@@ -1,5 +1,8 @@
 module SystemScreen
   SCREEN_SIZE = [ 390, 844 ].freeze
+  LANDSCAPE_SIZE = SCREEN_SIZE.reverse.freeze
+  # Safari のアドレスバーとタブが出たままの横向き
+  LOW_LANDSCAPE_SIZE = [ 844, 300 ].freeze
   SCREENSHOT_DIR = Rails.root.join("tmp/screenshots")
   DRIVER_READ_TIMEOUT_SECONDS = 20
   WARM_UP_SECONDS = 120
@@ -70,18 +73,18 @@ module SystemScreen
   # window-size だけだとブラウザ枠の分だけ viewport が狭くなる。端末エミュレーションで CSS 幅を 390 に固定する。
   # touch は false と明示する（省くと chromedriver は true 扱い）。true だと chromedriver が click を touch イベントで送り、
   # Chrome が touchEnd の応答を返さずに固まることがある
-  def self.emulate_iphone(options)
+  def self.emulate_iphone(options, size = SCREEN_SIZE)
     options.add_emulation(
-      device_metrics: { width: SCREEN_SIZE[0], height: SCREEN_SIZE[1], pixelRatio: 3, touch: false },
+      device_metrics: { width: size[0], height: size[1], pixelRatio: 3, touch: false },
       user_agent: IPHONE_USER_AGENT
     )
     options
   end
 
-  def self.chrome_options
+  def self.chrome_options(size = SCREEN_SIZE)
     emulate_iphone(Selenium::WebDriver::Options.chrome(args: [
-      "--headless=new", "--disable-search-engine-choice-screen", "--window-size=#{SCREEN_SIZE.join(',')}"
-    ]))
+      "--headless=new", "--disable-search-engine-choice-screen", "--window-size=#{size.join(',')}"
+    ]), size)
   end
 
   def self.chrome_http_client
@@ -171,14 +174,17 @@ module SystemScreen
   end
 end
 
-Capybara.register_driver :dopafeed_chrome do |app|
-  service = Selenium::WebDriver::Service.chrome(args: [ "--log-path=#{SystemScreen::CHROMEDRIVER_LOG}" ])
-  Capybara::Selenium::Driver.new(app, browser: :chrome, options: SystemScreen.chrome_options, http_client: SystemScreen.chrome_http_client, service: service).tap do |driver|
-    # Chrome は Capybara のワイルドカードによる消去を拒否する。セッションを閉じれば Cookie やストレージも残らない。
-    def driver.reset!
-      quit
-    ensure
-      options[:http_client] = SystemScreen.chrome_http_client
+{ dopafeed_chrome: SystemScreen::SCREEN_SIZE, dopafeed_chrome_landscape: SystemScreen::LANDSCAPE_SIZE,
+  dopafeed_chrome_low_landscape: SystemScreen::LOW_LANDSCAPE_SIZE }.each do |name, size|
+  Capybara.register_driver name do |app|
+    service = Selenium::WebDriver::Service.chrome(args: [ "--log-path=#{SystemScreen::CHROMEDRIVER_LOG}" ])
+    Capybara::Selenium::Driver.new(app, browser: :chrome, options: SystemScreen.chrome_options(size), http_client: SystemScreen.chrome_http_client, service: service).tap do |driver|
+      # Chrome は Capybara のワイルドカードによる消去を拒否する。セッションを閉じれば Cookie やストレージも残らない。
+      def driver.reset!
+        quit
+      ensure
+        options[:http_client] = SystemScreen.chrome_http_client
+      end
     end
   end
 end
@@ -188,7 +194,7 @@ RSpec.configure do |config|
 
   config.before(:suite) { SystemScreen.warm_up_chrome! if SystemScreen.system_examples_to_run? }
 
-  config.before(:each, type: :system) do
-    driven_by :dopafeed_chrome
+  config.before(:each, type: :system) do |example|
+    driven_by({ true => :dopafeed_chrome_landscape, low: :dopafeed_chrome_low_landscape }.fetch(example.metadata[:landscape], :dopafeed_chrome))
   end
 end

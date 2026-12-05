@@ -26,7 +26,7 @@
   </head>
 
   <body class="min-h-dvh bg-gray-100 text-gray-900 antialiased">
-    <main class="mx-auto w-full max-w-md px-4 pt-4 pb-24">
+    <main class="mx-auto w-full <%= content_for?(:main_width) ? yield(:main_width) : "max-w-md px-4" %> pt-4 pb-24">
       <%= yield %>
       <%= turbo_frame_tag "turbo_add_feed" unless controller_name == "feeds" && %w[new create].include?(action_name) %>
       <%= render "shared/app_badge", unread_count: unread_count if authenticated? %>
