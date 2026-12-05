@@ -13,7 +13,8 @@
   <% end %>
 
   <div class="mt-6 rounded-2xl bg-white p-4 shadow-sm" data-controller="passkey-login"
-       data-passkey-login-options-url-value="<%= passkey_session_options_path %>" data-passkey-login-create-url-value="<%= passkey_session_path %>">
+       data-passkey-login-options-url-value="<%= passkey_session_options_path %>" data-passkey-login-create-url-value="<%= passkey_session_path %>"
+       data-passkey-login-refresh-after-ms-value="<%= WebauthnChallenge::REFRESH_AFTER.in_milliseconds.to_i %>">
     <button type="button" class="block h-12 w-full cursor-pointer rounded-xl bg-orange-500 text-base font-bold text-white active:bg-orange-600 disabled:opacity-50"
             data-action="passkey-login#start" data-passkey-login-target="button">パスキーでログイン</button>
     <%# iOS は見える入力欄を押したときだけ、キーチェーンの候補にパスキーを出す（autocomplete の webauthn）。値は送らない %>

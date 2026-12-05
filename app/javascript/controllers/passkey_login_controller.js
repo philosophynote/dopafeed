@@ -5,18 +5,32 @@ import { Turbo } from "@hotwired/turbo-rails"
 // ボタンを押すたびに options を取り直すと、待っている候補の側が必ず通らなくなる。
 export default class extends Controller {
   static targets = ["button", "field", "error"]
-  static values = { optionsUrl: String, createUrl: String }
+  static values = { optionsUrl: String, createUrl: String, refreshAfterMs: Number }
 
   connect() {
     if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) {
       this.element.hidden = true
       return
     }
+    this.refreshIfStale = this.refreshIfStale.bind(this)
+    document.addEventListener("visibilitychange", this.refreshIfStale)
     this.refresh()
   }
 
   disconnect() {
+    document.removeEventListener("visibilitychange", this.refreshIfStale)
     this.pending?.abort()
+  }
+
+  // ホーム画面アプリを後ろに回して戻ると、待っている候補の challenge はサーバーで切れている。候補ごと張り直す
+  refreshIfStale() {
+    if (document.visibilityState !== "visible" || !this.stale()) return
+    this.pending?.abort()
+    this.refresh()
+  }
+
+  stale() {
+    return !this.preparedAt || Date.now() - this.preparedAt > this.refreshAfterMsValue
   }
 
   // 取れなかったときの知らせはボタンを押したときに出す（開いただけで赤い文字を出さない）
@@ -27,6 +41,7 @@ export default class extends Controller {
 
   async prepare(conditional) {
     this.options = await this.post(this.optionsUrlValue, {})
+    this.preparedAt = Date.now()
     if (conditional && await PublicKeyCredential.isConditionalMediationAvailable?.()) this.listen("conditional")
   }
 
@@ -43,14 +58,16 @@ export default class extends Controller {
     }
   }
 
-  // 開いたときの取得に落ちていたら（回線・上限）、押したときに取り直す。落ちた約束を待ち続けると、読み直すまで入れない
+  // 開いたときの取得に落ちていたら（回線・上限）、または開いてから時間がたっていたら、押したときに取り直す。
+  // 落ちた約束や切れた challenge を使い続けると、読み直すまで入れない
   async ensurePrepared() {
     try {
       await this.prepared
-    } catch {
-      this.refresh({ conditional: false })
-      await this.prepared
-    }
+      if (!this.stale()) return
+    } catch {}
+    this.pending?.abort()
+    this.refresh({ conditional: false })
+    await this.prepared
   }
 
   async listen(mediation) {

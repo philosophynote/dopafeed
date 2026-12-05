@@ -17,9 +17,8 @@ class PasskeySessionsController < ApplicationController
     return render_ceremony_error unless challenge
 
     credential, passkey = verified_authentication(challenge)
-    return render_ceremony_error unless passkey
+    return render_ceremony_error unless passkey && passkey.record_use(sign_count: credential.sign_count)
 
-    passkey.update!(sign_count: credential.sign_count, last_used_at: Time.current)
     session.delete(:webauthn_browser)
     start_new_session_for passkey.user
     render json: { location: after_authentication_url }
