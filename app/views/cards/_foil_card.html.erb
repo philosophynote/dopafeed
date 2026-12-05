@@ -1,26 +1,58 @@
-<%# 画像が読めなかったら image-fallback が figure ごと外し、下のフィードの色地が出る %>
 <% article = card.article %>
+<% judgment = article.judgment %>
 <% score = foil_score(card) %>
-<div class="foil-card relative isolate aspect-[3/4] w-full overflow-hidden rounded-[19px] <%= feed_tone(article.feed) %>"
-     data-foil-card data-tier="<%= card.tier %>" data-foil="<%= foil_tone(card.tier) %>">
-  <% if article.image_url.present? %>
-    <figure class="absolute inset-0 -z-30" data-controller="image-fallback">
-      <img src="<%= article.image_url %>" alt="" decoding="async" referrerpolicy="no-referrer" draggable="false"
-           class="pointer-events-none h-full w-full select-none object-cover [-webkit-touch-callout:none]" data-image-fallback-target="image" data-action="error->image-fallback#remove">
-    </figure>
-  <% end %>
-  <span class="foil-shade pointer-events-none absolute inset-0 -z-20" aria-hidden="true"></span>
-  <span class="foil-rim pointer-events-none absolute -z-10" aria-hidden="true"></span>
-  <div class="flex items-start justify-between gap-2 p-5">
-    <p class="foil-band whitespace-nowrap px-3.5 py-1 font-extrabold tracking-wider" data-rarity-band><%= card.tier ? rarity_label(card.tier) : "判定中" %></p>
-    <% if score %>
-      <p class="whitespace-nowrap rounded-md bg-[#160f29ce] px-2 py-0.5 tabular-nums text-[#f1e7ff]" data-card-score>
-        <span class="sr-only">合計 </span><strong class="text-lg"><%= score %></strong> / <%= ArticleJudgment.max_total %><span class="sr-only"> 点</span>
-      </p>
-    <% end %>
+<% summary = card_summary_lines(article) %>
+<div class="foil-flip relative aspect-[3/4] w-full" style="--flip-duration: <%= Dopamine.settings.dig(:cards, :reveal_duration_ms) %>ms"
+     data-foil-card data-tier="<%= card.tier %>" data-foil="<%= foil_tone(card.tier) %>"
+     data-controller="card-flip" data-action="turbo:before-cache@document->card-flip#reset">
+  <div class="foil-flip-box absolute inset-0">
+    <div class="foil-card absolute inset-0 isolate overflow-hidden rounded-[19px] <%= feed_tone(article.feed) %>" data-card-front data-card-flip-target="front">
+      <%# 画像が読めなかったら image-fallback が figure ごと外し、下のフィードの色地が出る %>
+      <% if article.image_url.present? %>
+        <figure class="absolute inset-0 -z-30" data-controller="image-fallback">
+          <img src="<%= article.image_url %>" alt="" decoding="async" referrerpolicy="no-referrer" draggable="false"
+               class="pointer-events-none h-full w-full select-none object-cover [-webkit-touch-callout:none]" data-image-fallback-target="image" data-action="error->image-fallback#remove">
+        </figure>
+      <% end %>
+      <span class="foil-shade pointer-events-none absolute inset-0 -z-20" aria-hidden="true"></span>
+      <span class="foil-rim pointer-events-none absolute -z-10" aria-hidden="true"></span>
+      <div class="flex items-start justify-between gap-2 p-5">
+        <p class="foil-band whitespace-nowrap px-3.5 py-1 font-extrabold tracking-wider" data-rarity-band><%= card.tier ? rarity_label(card.tier) : "判定中" %></p>
+        <% if score %>
+          <p class="whitespace-nowrap rounded-md bg-[#160f29ce] px-2 py-0.5 tabular-nums text-[#f1e7ff]" data-card-score>
+            <span class="sr-only">合計 </span><strong class="text-lg"><%= score %></strong> / <%= ArticleJudgment.max_total %><span class="sr-only"> 点</span>
+          </p>
+        <% end %>
+      </div>
+      <div class="foil-title absolute inset-x-0 bottom-0 px-5 pt-3 pb-4">
+        <h1 class="line-clamp-3 break-words text-xl font-bold leading-snug"><%= article.title %></h1>
+        <p class="mt-0.5 truncate text-xs text-[#d7c4eb]"><%= article.feed.title %></p>
+      </div>
+    </div>
+    <div class="foil-card foil-back absolute inset-0 isolate flex flex-col justify-center-safe gap-3 overflow-hidden rounded-[19px] px-4 py-4" data-card-back data-card-flip-target="back" inert>
+      <span class="foil-rim pointer-events-none absolute -z-10" aria-hidden="true"></span>
+      <% if card.tier && judgment&.judged? %>
+        <figure class="mx-auto w-full max-w-60">
+          <%= render "judgments/radar_chart", judgment: judgment, palette: :foil %>
+          <figcaption class="mt-0.5 text-center text-xs font-semibold text-[#e4d8f7]"><%= radar_caption(card) %></figcaption>
+        </figure>
+      <% elsif card.tier.nil? %>
+        <p class="text-center text-sm text-[#e4d8f7]">判定が届くと、6 軸の点がここに出ます。</p>
+      <% else %>
+        <p class="text-center text-sm text-[#e4d8f7]">この記事は判定できなかったので、点はありません。</p>
+      <% end %>
+      <% if summary.any? %>
+        <section class="foil-summary px-3.5 py-3">
+          <h2 class="text-xs font-bold tracking-wider text-[var(--foil-light)]">3行要約</h2>
+          <ul class="mt-1.5 space-y-1">
+            <% summary.each do |line| %>
+              <li class="flex gap-2 text-[13px] font-semibold leading-snug"><span class="foil-summary-mark mt-[0.55em] size-1.5 shrink-0 rotate-45" aria-hidden="true"></span><span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]"><%= line %></span></li>
+            <% end %>
+          </ul>
+        </section>
+      <% end %>
+    </div>
   </div>
-  <div class="foil-title absolute inset-x-0 bottom-0 px-5 pt-3 pb-4">
-    <h1 class="line-clamp-3 break-words text-xl font-bold leading-snug"><%= article.title %></h1>
-    <p class="mt-0.5 truncate text-xs text-[#d7c4eb]"><%= article.feed.title %></p>
-  </div>
+  <button type="button" class="absolute inset-0 z-10 rounded-[19px] [-webkit-tap-highlight-color:transparent] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-orange-400"
+          aria-label="カードを裏返す" aria-pressed="false" data-card-flip-target="button" data-action="card-flip#toggle"></button>
 </div>

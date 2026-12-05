@@ -2,6 +2,12 @@ module RadarChartHelper
   RADIUS = 60
   LABEL_GAP = 9
 
+  # foil の色は CSS の .foil-radar-* が段の箔の変数から引く
+  RADAR_PALETTES = {
+    plain: { grid: "stroke-gray-200", outer: "stroke-gray-300", spoke: "stroke-gray-200", area: "fill-orange-500/25 stroke-orange-600", dot: "fill-orange-600 stroke-white", name: "fill-gray-600", point: "fill-gray-900" },
+    foil: { grid: "foil-radar-grid", outer: "foil-radar-grid", spoke: "foil-radar-grid", area: "foil-radar-area", dot: "foil-radar-dot", name: "fill-[#faf2ff]", point: "fill-white" }
+  }.freeze
+
   # @param points [Array<Integer>] 軸ごとの点。最初の軸が真上で、以後は時計回り
   # @return [Array<Array(Float, Float)>] 中心を原点にした頂点
   def radar_vertices(points)

@@ -82,7 +82,7 @@ RSpec.describe "Collection", type: :system do
       line_height = page.evaluate_script("parseFloat(getComputedStyle(arguments[0]).lineHeight)", band.native)
       expect(page.evaluate_script("arguments[0].getBoundingClientRect().height", band.native)).to be < line_height * 2, "帯が折り返している"
       screenshot!("card-#{reading.tier || "pending"}")
-      page.evaluate_script("(() => { const s = getComputedStyle(document.querySelector('[data-foil-card]')); return [ s.borderTopStyle, s.borderTopColor ] })()")
+      page.evaluate_script("(() => { const s = getComputedStyle(document.querySelector('[data-card-front]')); return [ s.borderTopStyle, s.borderTopColor ] })()")
     end
     expect(frames.map(&:first)).to eq(%w[solid solid solid solid dashed])
     expect(frames.map(&:last).uniq.size).to eq(5), "枠の色が段ごとに違わない: #{frames.inspect}"
@@ -96,11 +96,120 @@ RSpec.describe "Collection", type: :system do
 
     expect(page).to have_css("[data-foil-card] h1", text: "画像の壊れた記事")
     expect(page).to have_no_css("[data-foil-card] figure")
-    background = page.evaluate_script("getComputedStyle(document.querySelector('[data-foil-card]')).backgroundColor")
+    background = page.evaluate_script("getComputedStyle(document.querySelector('[data-card-front]')).backgroundColor")
     expect(background).not_to eq("rgba(0, 0, 0, 0)"), "色地が無い"
   end
 
-  it "カードを押すと拡大したカードが横いっぱいに出てタブバーより上に収まり、レーダーははみ出さず、横スクロール無し、タップ領域 44px 以上で、図鑑へ戻れる" do
+  def flip_settled!
+    page.document.synchronize do
+      raise Capybara::ExpectationNotMet, "返しの途中" unless page.evaluate_script("document.querySelector('.foil-flip-box').getAnimations().length === 0")
+    end
+  end
+
+  # 面の矩形は回っても変わらないので、裏が見える仕組み（3D の箱・向こうを向いた面を隠す・裏は 180 度向こう）を直に読む
+  def flip_geometry
+    page.evaluate_script(<<~JS)
+      (() => {
+        const box = getComputedStyle(document.querySelector(".foil-flip-box"))
+        const faces = [ "[data-card-front]", "[data-card-back]" ].map((selector) => getComputedStyle(document.querySelector(selector)))
+        return { preserve3d: box.transformStyle === "preserve-3d", boxClips: box.overflow !== "visible", boxTurned: new DOMMatrix(box.transform).m11 < 0,
+                 facesHidden: faces.every((face) => face.backfaceVisibility === "hidden"), backTurned: new DOMMatrix(faces[1].transform).m11 < 0 }
+      })()
+    JS
+  end
+
+  def flip_state
+    page.evaluate_script(<<~JS)
+      (() => {
+        const card = document.querySelector("[data-foil-card]")
+        return { pressed: card.querySelector("button").getAttribute("aria-pressed"), frontInert: card.querySelector("[data-card-front]").inert, backInert: card.querySelector("[data-card-back]").inert }
+      })()
+    JS
+  end
+
+  it "拡大したカードを押すと裏に返り、レーダーと 40 字 3 行の要約がカードからはみ出さない。もう一度押すと表、キーボードでも返り、履歴で戻ると表から始まる" do
+    line = "あ" * 40
+    reading = card(title: "裏返す記事", completed_at: 1.hour.ago, tier: rare, image_url: sample_image_path, summary: Array.new(3) { "・#{line}" }.join("\n"))
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    visit card_path(reading)
+
+    expect(flip_state).to eq("pressed" => "false", "frontInert" => false, "backInert" => true)
+    expect(flip_geometry).to eq("preserve3d" => true, "boxClips" => false, "boxTurned" => false, "facesHidden" => true, "backTurned" => true)
+    find("[data-foil-card] button[aria-label='カードを裏返す']").click
+    expect(page).to have_css("[data-foil-card].is-flipped")
+    flip_settled!
+    expect(flip_state).to eq("pressed" => "true", "frontInert" => true, "backInert" => false)
+    expect(flip_geometry["boxTurned"]).to be(true), "返したのに箱が回っていない"
+    overflow = page.evaluate_script(<<~JS)
+      (() => {
+        const back = document.querySelector("[data-card-back]").getBoundingClientRect()
+        const svg = document.querySelector("[data-card-back] svg[role='img']")
+        const chart = svg.getBoundingClientRect()
+        const labels = Array.from(svg.querySelectorAll("text")).filter((t) => { const r = t.getBoundingClientRect(); return r.left < chart.left || r.right > chart.right || r.top < chart.top || r.bottom > chart.bottom }).map((t) => t.textContent.trim())
+        const items = Array.from(document.querySelectorAll("[data-card-back] > :not([aria-hidden]), [data-card-back] li, [data-card-back] figcaption")).filter((el) => { const r = el.getBoundingClientRect(); return r.top < back.top || r.bottom > back.bottom || r.left < back.left || r.right > back.right }).map((el) => el.tagName + " " + el.textContent.trim().slice(0, 10))
+        return { labels, items }
+      })()
+    JS
+    expect(overflow["labels"]).to be_empty, "図の外にはみ出した軸の名前: #{overflow["labels"].inspect}"
+    expect(overflow["items"]).to be_empty, "カードの裏からはみ出した図・要約・合計: #{overflow["items"].inspect}"
+    expect(page.all("[data-card-back] li").map(&:text)).to eq([ line ] * 3)
+    screenshot!("back")
+
+    find("[data-foil-card] button").click
+    flip_settled!
+    expect(flip_state).to eq("pressed" => "false", "frontInert" => false, "backInert" => true)
+    expect(flip_geometry["boxTurned"]).to be(false)
+
+    find("[data-foil-card] button").send_keys(:enter)
+    flip_settled!
+    expect(flip_state["pressed"]).to eq("true")
+
+    click_on "図鑑へ戻る"
+    expect(page).to have_current_path(collection_path)
+    page.go_back
+    expect(page).to have_current_path(card_path(reading))
+    expect(page).to have_css("[data-foil-card]:not(.is-flipped)")
+    expect(flip_state).to eq("pressed" => "false", "frontInert" => false, "backInert" => true)
+  end
+
+  it "要約の行が 40 字を超えたり切れ目の無い英字が続いたりしても、拡大したカードの裏からはみ出さない" do
+    lines = [ "い" * 60, "ActiveRecord::ConnectionAdapters::SQLite3Adapter::DatabaseStatementsAndMore", "う" * 45 ]
+    reading = card(title: "長い要約", completed_at: 1.hour.ago, tier: rare, summary: lines.map { |line| "・#{line}" }.join("\n"))
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    visit card_path(reading)
+
+    find("[data-foil-card] button").click
+    flip_settled!
+    overflow = page.evaluate_script(<<~JS)
+      (() => {
+        const back = document.querySelector("[data-card-back]").getBoundingClientRect()
+        return Array.from(document.querySelectorAll("[data-card-back] > :not([aria-hidden]), [data-card-back] li span:last-child")).filter((el) => {
+          const r = el.getBoundingClientRect()
+          return r.top < back.top || r.bottom > back.bottom || r.left < back.left || r.right > back.right || el.scrollWidth > el.clientWidth + 1
+        }).map((el) => el.tagName + " " + el.textContent.trim().slice(0, 10))
+      })()
+    JS
+    expect(overflow).to be_empty, "裏からはみ出した: #{overflow.inspect}"
+  end
+
+  it "動きを減らす設定では、拡大したカードを回さずに裏へ切り替える" do
+    reading = card(title: "回さない記事", completed_at: 1.hour.ago, tier: rare)
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [ { name: "prefers-reduced-motion", value: "reduce" } ])
+    visit card_path(reading)
+
+    expect(page.evaluate_script("getComputedStyle(document.querySelector('.foil-flip-box')).transitionDuration")).to eq("0s")
+    find("[data-foil-card] button").click
+    expect(page.evaluate_script("document.querySelector('.foil-flip-box').getAnimations().length")).to eq(0)
+    expect(flip_state["pressed"]).to eq("true")
+  ensure
+    page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [])
+  end
+
+  it "カードを押すと拡大したカードが横いっぱいに出てタブバーより上に収まり、横スクロール無し、タップ領域 44px 以上で、図鑑へ戻れる" do
     30.times { |i| card(title: "#{i + 1} 枚目", completed_at: Time.current - 1.minute - i.hours) }
     reading = card(title: "裏を見る、390 幅で 2 行に折り返されるくらい長い見出しの記事", completed_at: Time.current - 2.days, tier: rare, image_url: sample_image_path)
     create(:article_judgment, article: reading.article, **scores_for(rare))
@@ -114,8 +223,6 @@ RSpec.describe "Collection", type: :system do
     expect(page).to have_current_path(card_path(reading))
     expect(page).to have_css("[data-foil-card] h1", text: "裏を見る")
     expect(page).to have_link("記事を読む")
-    expect(page).to have_css("svg[role='img'] polygon[data-radar-area]")
-    expect(page).to have_css("figcaption", text: "合計 #{Dopamine.rarity(rare)[:min_total]} 点")
     box = page.evaluate_script(<<~JS)
       (() => {
         const r = document.querySelector("[data-foil-card]").getBoundingClientRect()
@@ -126,15 +233,6 @@ RSpec.describe "Collection", type: :system do
     expect(box["width"]).to be_within(1).of(viewport_width - 32), "カードは横いっぱい（左右の余白だけ空ける）"
     expect(box["height"]).to be_within(1).of(box["width"] * 4 / 3), "3:4"
     expect(box["bottom"]).to be <= box["tabTop"], "カードと読了日がタブバーに隠れる"
-    clipped = page.evaluate_script(<<~JS)
-      (() => {
-        const svg = document.querySelector("svg[role='img']")
-        const box = svg.getBoundingClientRect()
-        return Array.from(svg.querySelectorAll("text")).map((text) => [ text.textContent.trim(), text.getBoundingClientRect() ])
-          .filter(([, r]) => r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom).map(([ label ]) => label)
-      })()
-    JS
-    expect(clipped).to be_empty, "図の外にはみ出した軸の名前: #{clipped.inspect}"
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
     small = page.evaluate_script(<<~JS)
       Array.from(document.querySelectorAll("a, button")).filter(el => el.getClientRects().length > 0).map(el => {

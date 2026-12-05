@@ -66,6 +66,12 @@ module ReadingsHelper
     end
   end
 
+  # @return [String] 例: 合計 24 点 ・ 付け直すとレア
+  def radar_caption(reading)
+    judgment = reading.article.judgment
+    "合計 #{judgment.total} 点#{" ・ 付け直すと#{rarity_label(judgment.tier)}" unless judgment.tier == reading.tier}"
+  end
+
   def highlight_label(kind, highlights)
     case kind
     when :new_record then "NEW RECORD! #{highlights.combo} 連続"
