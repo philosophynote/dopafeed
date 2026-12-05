@@ -4,7 +4,9 @@ class WebauthnChallenge < ApplicationRecord
   # 端末で鍵を選んでいる間に期限が切れないよう、ブラウザは期限より早めに取り直す
   REFRESH_AFTER = TTL - 1.minute
 
-  enum :purpose, { registration: "registration", authentication: "authentication", reauthentication: "reauthentication" }, validate: true
+  # パスワードで確かめた登録（first_registration）は、鍵が 0 本の間しか保存できない。鍵で確かめた登録と混ぜない
+  enum :purpose, { registration: "registration", first_registration: "first_registration",
+                   authentication: "authentication", reauthentication: "reauthentication" }, validate: true
 
   validates :challenge, :holder, :expires_at, presence: true
 

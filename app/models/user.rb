@@ -8,4 +8,17 @@ class User < ApplicationRecord
   has_secure_token :webauthn_id, length: 36
 
   normalizes :email_address, with: ->(e) { e.strip.downcase }
+
+  # 鍵を消すとパスワードでの入口が開く。なくした端末に残るセッションや進行中の challenge が、開いた後まで生き残らないよう、
+  # パスワードの入れ替えと一緒に 1 つのトランザクションで消す
+  def recover_from_lost_passkeys!(password:)
+    raise ArgumentError, "新しいパスワードが空です" if password.to_s.strip.empty?
+
+    transaction do
+      passkeys.destroy_all
+      WebauthnChallenge.delete_all
+      sessions.destroy_all
+      update!(password: password)
+    end
+  end
 end

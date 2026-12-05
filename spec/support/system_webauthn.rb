@@ -9,7 +9,17 @@ module SystemWebauthn
     WebAuthn.configuration.allowed_origins = [ origin ]
     WebAuthn.configuration.rp_id = "localhost"
     visit "/up"
-    page.driver.browser.add_virtual_authenticator(
+    add_authenticator
+  end
+
+  # 登録済みの鍵がある認証器では excludeCredentials で作れない。別の端末に持ち替えたことにする
+  def switch_to_another_device
+    @authenticator.remove!
+    add_authenticator
+  end
+
+  def add_authenticator
+    @authenticator = page.driver.browser.add_virtual_authenticator(
       Selenium::WebDriver::VirtualAuthenticatorOptions.new(protocol: :ctap2, transport: :internal, resident_key: true, user_verification: true, user_consenting: true, user_verified: true)
     )
   end

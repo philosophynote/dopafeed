@@ -51,6 +51,36 @@ module WebauthnCeremony
       clientExtensionResults: {}).to_h
   end
 
+  # 鍵の id だけを信じると、別の持ち主として作られた応答でも通る。端末が返す user handle とも突き合わせる。
+  # 鍵を指定しない認証（ログイン）では端末は user handle を必ず返すので、無い応答は拒む。
+  # 鍵を指定する認証（再認証）では仕様上 null を返してよく、持ち主は passkeys の絞り込みで確かめる
+  def verify_assertion(challenge, passkeys, require_user_handle:)
+    raw = credential_params
+    with_untrusted_credential do
+      credential = WebAuthn::Credential.from_get(raw)
+      passkey = passkeys.find_by(external_id: credential.id)
+      next if passkey.nil?
+      next if (require_user_handle || credential.user_handle) && credential.user_handle != passkey.user.webauthn_id
+
+      credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
+      [ credential, passkey ]
+    end
+  end
+
+  # 閉じた入口の文字列で確かめられると、盗まれた cookie とパスワードだけで鍵を足せてしまう
+  def reauthenticated?(user)
+    return user.authenticate(params[:password].to_s).present? unless user.passkeys.exists?
+    return false unless params[:credential]
+
+    challenge = WebauthnChallenge.consume(purpose: :reauthentication, holder: webauthn_holder)
+    credential, passkey = verify_assertion(challenge, user.passkeys, require_user_handle: false) if challenge
+    passkey.present? && passkey.record_use(sign_count: credential.sign_count)
+  end
+
+  def reauthentication_error_for(user)
+    user.passkeys.exists? ? "Face ID で確かめられませんでした" : "パスワードが違います"
+  end
+
   def render_ceremony_error(message = "うまくいきませんでした。もう一度試してください")
     render json: { error: message }, status: :unprocessable_entity
   end

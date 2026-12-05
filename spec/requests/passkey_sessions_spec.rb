@@ -1,13 +1,7 @@
 RSpec.describe "PasskeySessions", type: :request do
   let!(:user) { create(:user) }
   let(:client) { webauthn_client }
-  let!(:passkey) { register_passkey(client) }
-
-  # 登録の画面を通さず、認証器が作った鍵をそのまま保存する（登録の検証は passkeys_spec が見る）
-  def register_passkey(client, owner: user)
-    created = WebAuthn::Credential.from_create(client.create(challenge: SecureRandom.urlsafe_base64(32), user_verified: true))
-    owner.passkeys.create!(external_id: created.id, public_key: created.public_key, sign_count: created.sign_count, name: "iPhone")
-  end
+  let!(:passkey) { register_passkey(client, owner: user) }
 
   def login_options
     json_post passkey_session_options_path, {}
@@ -61,6 +55,16 @@ RSpec.describe "PasskeySessions", type: :request do
     expect(passkey.reload.sign_count).to eq(0)
   end
 
+  it "検証の後、セッションを作る前に鍵を全部消す復旧が入っても、消した鍵でのセッションは残さない" do
+    credential = assertion
+    allow_any_instance_of(WebAuthn::PublicKeyCredentialWithAssertion).to receive(:verify).and_wrap_original do |original, *args, **kwargs|
+      original.call(*args, **kwargs).tap { user.recover_from_lost_passkeys!(password: "new-password") }
+    end
+
+    expect { log_in(credential) }.not_to change(Session, :count)
+    expect(response).to have_http_status(:unprocessable_entity)
+  end
+
   it "ログイン前に開こうとした画面へ戻す" do
     get learning_path
     log_in(assertion)
@@ -96,7 +100,8 @@ RSpec.describe "PasskeySessions", type: :request do
 
   it "登録の challenge では入れない（用途違い）" do
     sign_in_as(user)
-    registration = registration_options
+    json_post passkey_registration_path, { credential: reauthentication_assertion(client, owner: user) }
+    registration = response.parsed_body
     sign_out
 
     expect { log_in(assertion(challenge: registration.fetch("challenge"))) }.not_to change(Session, :count)
@@ -107,7 +112,7 @@ RSpec.describe "PasskeySessions", type: :request do
     stranger = webauthn_client
     stranger.create(challenge: SecureRandom.urlsafe_base64(32), user_verified: true)
     evil = webauthn_client("https://evil.example")
-    evil_passkey = register_passkey(evil)
+    evil_passkey = register_passkey(evil, owner: user)
     other_user = create(:user)
 
     [

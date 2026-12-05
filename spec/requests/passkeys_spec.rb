@@ -57,9 +57,11 @@ RSpec.describe "Passkeys", type: :request do
     end
 
     it "登録済みのパスキーは同じ端末に作り直させない" do
-      create(:passkey, user: user, external_id: "already")
+      iphone = webauthn_client
+      registered = register_passkey(iphone, owner: user)
+      json_post passkey_registration_path, { credential: reauthentication_assertion(iphone, owner: user) }
 
-      expect(registration_options["excludeCredentials"]).to contain_exactly(hash_including("id" => "already"))
+      expect(response.parsed_body["excludeCredentials"]).to contain_exactly(hash_including("id" => registered.external_id))
     end
 
     it "パスワードが違えば challenge を出さない" do
@@ -70,7 +72,7 @@ RSpec.describe "Passkeys", type: :request do
       expect(WebauthnChallenge.count).to eq(0)
     end
 
-    it "パスワードの確認は、IP を変えても、追加と外すを合わせて 3 分 10 回まで" do
+    it "確かめる要求は、IP を変えても、追加と外すを合わせて 3 分 10 回まで" do
       passkey = create(:passkey, user: user)
       5.times { |i| json_post passkey_registration_path, { password: "wrong" }, env: { "REMOTE_ADDR" => "10.0.0.#{i}" } }
       5.times { |i| delete passkey_path(passkey), params: { password: "wrong" }, env: { "REMOTE_ADDR" => "10.0.1.#{i}" } }
@@ -109,6 +111,28 @@ RSpec.describe "Passkeys", type: :request do
 
       expect { register(credential) }.not_to change(Passkey, :count)
       expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "パスワードで確かめた後、作り終える前に別の鍵が足されていたら保存しない（パスワードで足せるのは 1 本目だけ）" do
+      options = registration_options
+      register_passkey(webauthn_client, owner: user)
+
+      expect {
+        register(client.create(challenge: options.fetch("challenge"), user_verified: true))
+      }.not_to change(Passkey, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "パスワードで確かめた 1 本目の検証と保存の間に別の鍵が足されても、保存しない" do
+      credential = registered_credential
+      allow_any_instance_of(WebAuthn::PublicKeyCredentialWithAttestation).to receive(:verify).and_wrap_original do |original, *args, **kwargs|
+        original.call(*args, **kwargs).tap { register_passkey(webauthn_client, owner: user, name: "Mac") }
+      end
+
+      register(credential)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(user.passkeys.pluck(:name)).to eq([ "Mac" ])
     end
 
     it "1 回の確認で足せるのは 1 本だけ（同じ challenge への 2 度目は通さない）" do
@@ -210,49 +234,166 @@ RSpec.describe "Passkeys", type: :request do
     end
   end
 
-  describe "外す" do
-    let!(:passkey) { create(:passkey, user: user, name: "iPhone") }
+  describe "パスワードでのログインを閉じた後（パスキーが 1 本以上）" do
+    let(:iphone) { webauthn_client }
+    let!(:first) { register_passkey(iphone, owner: user, name: "iPhone") }
 
     before { sign_in_as(user) }
 
-    it "パスワードを確かめてから外す" do
+    it "足すときの確認はパスワードでは通さない" do
+      json_post passkey_registration_path, { password: "password" }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body["error"]).to eq("Face ID で確かめられませんでした")
+      expect(WebauthnChallenge.registration.count).to eq(0)
+    end
+
+    it "確認用の options は、本人確認を求め、自分の鍵だけを許す" do
+      json_post passkey_reauthentication_path, {}
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["userVerification"]).to eq("required")
+      expect(response.parsed_body["allowCredentials"]).to contain_exactly(hash_including("id" => first.external_id))
+    end
+
+    it "登録済みのパスキーで確かめれば、足す options を出し、新しい端末の鍵を保存できる" do
+      json_post passkey_registration_path, { credential: reauthentication_assertion(iphone, owner: user) }
+      expect(response).to have_http_status(:ok)
+
+      mac = webauthn_client
       expect {
-        delete passkey_path(passkey), params: { password: "password" }
+        register(mac.create(challenge: response.parsed_body.fetch("challenge"), user_verified: true))
+      }.to change(user.passkeys, :count).by(1)
+      expect(first.reload.last_used_at).to be_present
+    end
+
+    it "ログイン用の challenge への応答では確かめたことにしない（用途違い）" do
+      json_post passkey_session_options_path, {}
+      login_challenge = response.parsed_body.fetch("challenge")
+      credential = iphone.get(challenge: login_challenge, user_verified: true, user_handle: Base64.urlsafe_decode64(user.webauthn_id))
+
+      json_post passkey_registration_path, { credential: credential }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "他の人の鍵では確かめたことにしない" do
+      stranger = webauthn_client
+      register_passkey(stranger, owner: create(:user))
+
+      json_post passkey_registration_path, { credential: reauthentication_assertion(stranger, owner: user) }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe "外す" do
+    let(:iphone) { webauthn_client }
+    let!(:first) { register_passkey(iphone, owner: user, name: "iPhone") }
+    let(:mac) { webauthn_client }
+    let!(:second) { register_passkey(mac, owner: user, name: "Mac") }
+
+    before { sign_in_as(user) }
+
+    def remove(passkey, body)
+      delete passkey_path(passkey), params: body.to_json, headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
+    end
+
+    it "パスキーで確かめてから外す" do
+      expect {
+        remove(second, credential: reauthentication_assertion(iphone, owner: user))
       }.to change(Passkey, :count).by(-1)
 
-      expect(response).to redirect_to(passkeys_path)
-      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["location"]).to eq(passkeys_path)
+      get passkeys_path
       expect(response.body).to include("パスキーを外しました")
     end
 
-    it "ログイン直後でも、パスワードが無い・違うなら外さない" do
-      [ nil, "wrong" ].each do |password|
-        expect {
-          delete passkey_path(passkey), params: { password: password }.compact
-        }.not_to change(Passkey, :count)
-        expect(response).to redirect_to(passkeys_path)
+    it "ログイン直後でも、確かめていない・パスワードで確かめた要求では外さない" do
+      [ {}, { password: "password" } ].each do |body|
+        expect { remove(second, body) }.not_to change(Passkey, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
       end
-      follow_redirect!
-      expect(response.body).to include("パスワードが違います")
     end
 
-    it "パスワードの確認は 3 分 10 回まで" do
-      10.times { delete passkey_path(passkey), params: { password: "wrong" } }
+    it "鍵を指定して確かめるので、端末が user handle を返さなくても外せる（WebAuthn では省いてよい）" do
+      credential = reauthentication_assertion(iphone, owner: user).tap { |c| c["response"].delete("userHandle") }
+
+      expect { remove(second, credential: credential) }.to change(Passkey, :count).by(-1)
+    end
+
+    it "最後の 1 本は外せない（パスワードでのログインが閉じているので、外すと入れなくなる）" do
+      remove(second, credential: reauthentication_assertion(iphone, owner: user))
 
       expect {
-        delete passkey_path(passkey), params: { password: "password" }
+        remove(first, credential: reauthentication_assertion(iphone, owner: user, sign_count: 2))
       }.not_to change(Passkey, :count)
-      follow_redirect!
-      expect(response.body).to include("試行が多すぎます")
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body["error"]).to eq("最後のパスキーは外せません")
+    end
+
+    it "確認の送信は 3 分 10 回まで" do
+      10.times { remove(second, {}) }
+
+      expect {
+        remove(second, credential: reauthentication_assertion(iphone, owner: user))
+      }.not_to change(Passkey, :count)
+      expect(response).to have_http_status(:too_many_requests)
     end
 
     it "他のユーザーのパスキーは外せない" do
       other = create(:passkey, user: create(:user))
 
-      delete passkey_path(other), params: { password: "password" }
+      remove(other, credential: reauthentication_assertion(iphone, owner: user))
 
       expect(response).to have_http_status(:not_found)
       expect(Passkey.exists?(other.id)).to be(true)
+    end
+
+    it "使い回した応答・本人確認を経ていない応答・ログイン用の challenge・持ち主と違う user handle では外さない" do
+      replayed = reauthentication_assertion(iphone, owner: user)
+      remove(second, credential: replayed)
+      third = register_passkey(webauthn_client, owner: user, name: "iPad")
+
+      [
+        -> { replayed },
+        -> { reauthentication_assertion(iphone, owner: user, sign_count: 2, user_verified: false) },
+        lambda {
+          json_post passkey_session_options_path, {}
+          iphone.get(challenge: response.parsed_body.fetch("challenge"), user_verified: true, user_handle: Base64.urlsafe_decode64(user.webauthn_id), sign_count: 3)
+        },
+        -> { reauthentication_assertion(iphone, owner: create(:user), sign_count: 4) }
+      ].each do |build|
+        expect { remove(third, credential: build.call) }.not_to change(Passkey, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+    end
+
+    it "残り 2 本へ同時に外す要求が届いても 1 本残り、パスワードでのログインは閉じたまま" do
+      # 確認の challenge は発行先（Session）ごとに 1 つなので、セッションを分けてそれぞれ確かめる。
+      # 消す鍵とは別の鍵で確かめ、両方の確認が通ってから外す処理へ同時に入らせる
+      requests = [ [ first, mac ], [ second, iphone ] ].map do |passkey, client|
+        sign_in_as(user)
+        [ passkey, reauthentication_assertion(client, owner: user), cookies["session_id"] ]
+      end
+      barrier = Concurrent::CyclicBarrier.new(requests.size)
+      allow(Passkey).to receive(:remove_keeping_one).and_wrap_original { |original, **args| barrier.wait(5) && original.call(**args) }
+
+      threads = requests.map do |passkey, credential, session_id|
+        Thread.new do
+          integration = open_session
+          integration.cookies["session_id"] = session_id
+          integration.delete passkey_path(passkey), params: { credential: credential }.to_json,
+                                                    headers: { "CONTENT_TYPE" => "application/json", "ACCEPT" => "application/json" }
+          [ integration.response.status, integration.response.parsed_body["error"] ]
+        end
+      end
+
+      expect(threads.map(&:value).sort_by(&:first)).to eq([ [ 200, nil ], [ 422, "最後のパスキーは外せません" ] ])
+      expect(user.passkeys.count).to eq(1)
+      sign_out
+      expect { post session_path, params: { password: "password" } }.not_to change(Session, :count)
     end
   end
 end

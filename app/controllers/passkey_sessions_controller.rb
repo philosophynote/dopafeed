@@ -16,27 +16,25 @@ class PasskeySessionsController < ApplicationController
     challenge = WebauthnChallenge.consume(purpose: :authentication, holder: webauthn_holder)
     return render_ceremony_error unless challenge
 
-    credential, passkey = verified_authentication(challenge)
-    return render_ceremony_error unless passkey && passkey.record_use(sign_count: credential.sign_count)
+    credential, passkey = verify_assertion(challenge, Passkey.all, require_user_handle: true)
+    return render_ceremony_error unless passkey
 
     session.delete(:webauthn_browser)
-    start_new_session_for passkey.user
+    return render_ceremony_error unless start_session_with(passkey, credential)
+
     render json: { location: after_authentication_url }
   end
 
   private
 
-  def verified_authentication(challenge)
-    raw = credential_params
-    with_untrusted_credential do
-      credential = WebAuthn::Credential.from_get(raw)
-      passkey = Passkey.find_by(external_id: credential.id)
-      # 鍵の id だけを信じると、別の持ち主として作られた応答でも通る。端末が返す user handle とも突き合わせる。
-      # 鍵を指定しない認証では、端末は user handle を必ず返す（WebAuthn の仕様）ので、無い応答は拒む
-      next if passkey.nil? || credential.user_handle != passkey.user.webauthn_id
+  # 鍵を全部消す復旧と並ぶと、消した鍵でセッションができて残る。鍵が残っていることを確かめるのと
+  # セッションを作るのを同じトランザクションにし、SQLite の書き込みの錠で復旧の前か後かに分ける
+  def start_session_with(passkey, credential)
+    Passkey.transaction do
+      next false unless passkey.record_use(sign_count: credential.sign_count)
 
-      credential.verify(challenge, public_key: passkey.public_key, sign_count: passkey.sign_count, user_verification: true)
-      [ credential, passkey ]
+      start_new_session_for passkey.user
+      true
     end
   end
 end
