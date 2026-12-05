@@ -3,7 +3,7 @@ import { play } from "controllers/sfx"
 
 const COUNT_UP_MS = 600
 
-// 戻ってきたときは読むつもりのことが多いので、モードを写し・bfcache・ブラウザのフォーム復元に持ち越さない。
+// 処理モードは写し・bfcache・ブラウザのフォーム復元に持ち越さない。戻った瞬間にコンボの計時が始まる。
 // コンボはサーバーに残さない。読了の「n 連続」やストリークに混ぜると、消すだけで読書の報酬が増える
 export default class extends Controller {
   static targets = ["list", "switch", "status", "combo", "count", "band", "cheer", "burst", "result", "resultCount", "resultTime", "resultPace", "resultBreakdown"]
