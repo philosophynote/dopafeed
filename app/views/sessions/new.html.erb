@@ -12,7 +12,20 @@
     <p class="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-600" id="alert" role="alert"><%= alert %></p>
   <% end %>
 
-  <%= form_with url: session_url, class: "mt-6 rounded-2xl bg-white p-4 shadow-sm" do |form| %>
+  <div class="mt-6 rounded-2xl bg-white p-4 shadow-sm" data-controller="passkey-login"
+       data-passkey-login-options-url-value="<%= passkey_session_options_path %>" data-passkey-login-create-url-value="<%= passkey_session_path %>"
+       data-passkey-login-refresh-after-ms-value="<%= WebauthnChallenge::REFRESH_AFTER.in_milliseconds.to_i %>">
+    <button type="button" class="block h-12 w-full cursor-pointer rounded-xl bg-orange-500 text-base font-bold text-white active:bg-orange-600 disabled:opacity-50"
+            data-action="passkey-login#start" data-passkey-login-target="button">パスキーでログイン</button>
+    <%# iOS は見える入力欄を押したときだけ、キーチェーンの候補にパスキーを出す（autocomplete の webauthn）。値は送らない %>
+    <label for="passkey_username" class="mt-4 block text-sm font-bold text-gray-500">キーチェーンから選ぶ</label>
+    <input type="text" id="passkey_username" autocomplete="username webauthn" placeholder="ここを押してパスキーを選ぶ"
+           autocapitalize="off" autocorrect="off" spellcheck="false" data-passkey-login-target="field"
+           class="mt-2 block h-12 w-full rounded-xl border border-gray-300 px-4 text-base focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200">
+    <p class="mt-2 hidden text-sm font-semibold text-red-600" role="alert" data-passkey-login-target="error"></p>
+  </div>
+
+  <%= form_with url: session_url, class: "mt-4 rounded-2xl bg-white p-4 shadow-sm" do |form| %>
     <%# iCloud キーチェーンがパスワードを保存・自動入力するには username 欄が要る。メールを公開ページに出さないよう固定の名前にし、送らない %>
     <input type="text" value="dopafeed" autocomplete="username" readonly tabindex="-1" aria-hidden="true" class="sr-only">
 
@@ -20,7 +33,7 @@
     <%= form.password_field :password, required: true, autofocus: true, autocomplete: "current-password", autocapitalize: "off", autocorrect: "off", spellcheck: false, maxlength: 72,
           class: "mt-2 block h-12 w-full rounded-xl border border-gray-300 px-4 text-base focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-200" %>
 
-    <%= form.submit "ログイン", class: "mt-4 block h-12 w-full cursor-pointer rounded-xl bg-orange-500 text-base font-bold text-white active:bg-orange-600" %>
+    <%= form.submit "パスワードでログイン", class: "mt-4 block h-12 w-full cursor-pointer rounded-xl border border-orange-500 bg-white text-base font-bold text-orange-600 active:bg-orange-50" %>
   <% end %>
 
   <p class="mt-4 text-center text-xs leading-relaxed text-gray-500">

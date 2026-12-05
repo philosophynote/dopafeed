@@ -22,7 +22,7 @@ RSpec.describe "Selenium driver", type: :system do
       }
     JS
 
-    click_on "ログイン"
+    click_on "パスワードでログイン"
 
     expect(page.evaluate_script("window.__events")).to eq([ "click" ])
     expect(page).to have_current_path(new_session_path)
@@ -36,7 +36,7 @@ RSpec.describe "Selenium driver", type: :system do
       document.body.appendChild(cover);
     JS
 
-    expect { click_on "ログイン" }.to raise_error(Selenium::WebDriver::Error::ElementClickInterceptedError)
+    expect { click_on "パスワードでログイン" }.to raise_error(Selenium::WebDriver::Error::ElementClickInterceptedError)
   end
 
   it "restart_browser! は新しい driver と Chrome に切り替える" do

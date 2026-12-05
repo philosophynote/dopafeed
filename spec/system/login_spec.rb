@@ -31,7 +31,7 @@ RSpec.describe "Login", type: :system do
   it "誤ったパスワードでは日本語の誤りが出る" do
     visit new_session_path
     fill_in "パスワード", with: "wrong"
-    click_on "ログイン"
+    click_on "パスワードでログイン"
 
     expect(page).to have_current_path(new_session_path)
     expect(page).to have_selector("#alert", text: "パスワードが違います")
@@ -40,7 +40,7 @@ RSpec.describe "Login", type: :system do
   it "正しいパスワードで Main に着く" do
     visit new_session_path
     fill_in "パスワード", with: "password"
-    click_on "ログイン"
+    click_on "パスワードでログイン"
 
     expect(page).to have_current_path(root_path)
     expect(page).to have_link("設定")

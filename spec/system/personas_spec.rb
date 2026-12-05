@@ -160,7 +160,7 @@ RSpec.describe "Personas", type: :system do
     row_of(persona.name).find_button("オフにする").click
     expect(page).to have_current_path(new_session_path)
     fill_in "パスワード", with: "password"
-    click_on "ログイン"
+    click_on "パスワードでログイン"
 
     expect(page).to have_current_path(personas_path)
     expect(row_of(persona.name)).to have_no_css("[data-persona-off]")

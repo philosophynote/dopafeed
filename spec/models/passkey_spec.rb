@@ -35,3 +35,27 @@ RSpec.describe Passkey, ".device_name" do
     expect(Passkey.device_name(nil)).to eq("端末")
   end
 end
+
+RSpec.describe Passkey, "#record_use" do
+  let(:passkey) { create(:passkey, sign_count: 5) }
+
+  it "使った日と署名の回数を残す" do
+    expect(passkey.record_use(sign_count: 6)).to be(true)
+
+    expect(passkey.reload.sign_count).to eq(6)
+    expect(passkey.last_used_at).to be_within(1.minute).of(Time.current)
+  end
+
+  it "同じ鍵を並行して使い、後から小さい回数が届いても、保存した回数は戻さない" do
+    passkey.record_use(sign_count: 7)
+    passkey.record_use(sign_count: 6)
+
+    expect(passkey.reload.sign_count).to eq(7)
+  end
+
+  it "消された鍵には書かず、false を返す" do
+    Passkey.where(id: passkey.id).delete_all
+
+    expect(passkey.record_use(sign_count: 6)).to be(false)
+  end
+end
