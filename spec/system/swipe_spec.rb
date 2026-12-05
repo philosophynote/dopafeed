@@ -361,6 +361,53 @@ RSpec.describe "Swipe", type: :system do
     expect(Article.find_by(title: "次の記事")).to be_dismissed
   end
 
+  it "流れ出した行をもう一度引いても送信は 1 本" do
+    create(:article, title: "二度引く記事", published_at: now - 1.hour)
+    create(:article, title: "残る記事", published_at: now - 2.hours)
+    sign_in
+    # 応答の描画を遅らせ、流れ出した行がまだ画面にある間にもう一度引く
+    page.execute_script(<<~JS)
+      window.__starts = 0
+      document.addEventListener("turbo:submit-start", () => window.__starts++)
+      document.addEventListener("turbo:before-stream-render", (event) => {
+        const render = event.detail.render
+        event.detail.render = (stream) => new Promise((resolve) => setTimeout(() => resolve(render(stream)), 500))
+      })
+    JS
+
+    delete_row("二度引く記事")
+    delete_row("二度引く記事")
+
+    expect(page).to have_css("#toast [data-controller='toast'][data-toast-swipe-value='1']")
+    expect(page).to have_css("article", count: 1)
+    expect(page.evaluate_script("window.__starts")).to eq(1)
+  end
+
+  it "保存の応答が待ちの上限を越えて戻った行は、先の送信が届くまで逆へ払い直せない。届けば保存だけが入る" do
+    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.deep_merge(swipe: { submit_timeout_seconds: 1 }))
+    create(:article, title: "一本目", published_at: now - 1.hour)
+    create(:article, title: "二本目", published_at: now - 2.hours)
+    sign_in
+    page.execute_script(<<~JS)
+      const original = window.fetch
+      window.fetch = (url, options) => (options?.method || "GET").toUpperCase() === "POST"
+        ? new Promise((resolve) => setTimeout(() => resolve(original(url, options)), 2500))
+        : original(url, options)
+    JS
+
+    save_row("一本目")
+    expect(page).to have_css("article", text: "一本目", wait: 2)
+    expect(page).to have_no_css("li.swipe-active")
+    width = card_width("一本目")
+    drag_card("一本目", from: [ width * 0.8, 40 ], to: [ width * 0.8 - width * dismiss_ratio * 1.3, 40 ], release: false)
+    expect(card_shift("一本目")).to eq(0)
+    drag_card("一本目", from: [ width * 0.8, 40 ], to: [ width * 0.8 - width * dismiss_ratio * 1.4, 40 ], down: false)
+
+    expect(page).to have_no_css("article", text: "一本目", wait: 5)
+    expect(Article.find_by!(title: "一本目")).to be_bookmarked
+    expect(Article.find_by!(title: "一本目")).not_to be_dismissed
+  end
+
   it "送れなかったら行が戻り、もう一度払える" do
     create(:article, title: "圏外の記事", published_at: now - 1.hour)
     sign_in

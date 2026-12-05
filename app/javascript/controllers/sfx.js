@@ -125,7 +125,7 @@ function noise({ at = 0, length = 0.15, volume = 0.15, filter = "bandpass", from
 }
 
 // 音程は平均律の音名で持つ（C5 = 523.25Hz）。和音が濁らないように同じ調の中で選ぶ
-const NOTE = { C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5, D6: 1174.66, E6: 1318.5, G6: 1568, B6: 1975.5 }
+const NOTE = { C5: 523.25, E5: 659.25, G5: 783.99, C6: 1046.5, E6: 1318.5, G6: 1568, B6: 1975.5 }
 
 const CUES = {
   tap: () => tone(1800, { length: 0.03, type: "triangle", volume: 0.08 }),

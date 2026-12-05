@@ -28,8 +28,10 @@ export default class extends Controller {
   toTop() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     window.scrollTo({ top: 0, behavior: reduced ? "instant" : "smooth" })
+    // 先頭へ戻ると「先頭に戻る」は画面の外へ出るので、フォーカスを残さずに画面の先頭にあるものへ移す
     const current = this.element.querySelector("nav.feed-filter [aria-current='page']") ??
-      this.listTarget.querySelector(":scope > li:not([hidden]):not([data-flowed]) [data-swipe-target~='read']")
+      this.listTarget.querySelector(":scope > li:not([hidden]):not([data-flowed]) [data-swipe-target~='read']") ??
+      this.listTarget.querySelector(":scope > li:not([hidden]) > .flow-restore")
     current?.focus({ preventScroll: true })
   }
 
@@ -159,7 +161,7 @@ export default class extends Controller {
     requestAnimationFrame(() => requestAnimationFrame(() => this.seal()))
   }
 
-  // 送るまとまりは止まった時点（またはモードを抜けた時点）で締める。応答を待つ間に流れ始めた分を前のまとまりに混ぜない
+  // 送るまとまりは止まった時点で締める。応答を待つ間に流れ始めた分を前のまとまりに混ぜない
   seal() {
     if (this.pending.size > 0) this.batches.push(this.pending)
     this.pending = new Set()

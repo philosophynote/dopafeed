@@ -68,7 +68,7 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("[data-unread-badge]", text: "7")
   end
 
-  it "Main を開くと読むモードで、開いただけでは何も消えない。切り替えずに画面の上へ送った行が流れる" do
+  it "Main を開くと流し始めるが、開いただけでは何も消えない。画面の上へ送った行が流れる" do
     create_articles(8)
     sign_in
     expect(page).to have_css("[data-flow-mode]")
@@ -111,6 +111,9 @@ RSpec.describe "FlowMode", type: :system do
     # キーボードで動かした分は流れないので、流さずに 3 本目まで送ってから離れる
     page.execute_script("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }))")
     scroll_past("記事 3")
+    # 押す指の pointerdown で keyboard が解ける。その前に、送った分の見張りの通知を受け切る
+    page.evaluate_async_script("requestAnimationFrame(() => requestAnimationFrame(arguments[0]))")
+    expect(page).to have_no_css("li[data-flowed]", visible: :all)
     find("nav", text: "保存").click_on("保存")
     expect(page).to have_current_path(saved_path)
 
@@ -244,7 +247,7 @@ RSpec.describe "FlowMode", type: :system do
     [ zenn, qiita ]
   end
 
-  it "絞ったフィードを流し切ると「先頭に戻る」が出て、押すと先頭に戻り、選んでいるチップにフォーカスが移る。読むモードのままで、新たに流れない" do
+  it "絞ったフィードを流し切ると「先頭に戻る」が出て、押すと先頭に戻り、選んでいるチップにフォーカスが移る。新たに流れない" do
     zenn, = zenn_and_qiita
     sign_in
     visit root_path(feed: zenn.id)
@@ -268,8 +271,8 @@ RSpec.describe "FlowMode", type: :system do
     expect(dismissed_titles).to eq([ "Zenn 1", "Zenn 2", "Zenn 3" ])
   end
 
-  it "流さずに残した行があっても、一番下まで来れば「先頭に戻る」が出る（「全部流した。」は出ない）" do
-    create_articles(3)
+  it "流さずに残した行があっても、一番下まで来れば「先頭に戻る」が出る（「全部流した。」は出ない）。チップが無ければ、押すと流していない一番上の行にフォーカスが移る" do
+    create_articles(3, feed: create(:feed))
     sign_in
     wait_for_flow
     expand("記事 1")
@@ -278,9 +281,28 @@ RSpec.describe "FlowMode", type: :system do
     expect(page).to have_css("#toast [data-controller='toast']", text: "2 件を流しました")
     expect(page).to have_button("先頭に戻る")
     expect(page).to have_no_text("全部流した。")
+
+    click_on "先頭に戻る"
+    wait_for_scroll_top
+    expect(page.evaluate_script("document.activeElement.matches(\"[data-swipe-target~='read']\")")).to be(true)
+    expect(page.evaluate_script("document.activeElement.closest('li').textContent")).to include("記事 1")
   end
 
-  it "「次は Qiita 5 件を流す」を押すと、スクロールが止まる前でも今のフィードの流した分を送り切ってから、読むモードのまま Qiita を開く。再読込しても読むで始まる" do
+  it "チップが無く全部流したとき、「先頭に戻る」を押すと一番上の薄い行の「戻す」にフォーカスが移る" do
+    create_articles(3, feed: create(:feed))
+    sign_in
+    wait_for_flow
+
+    scroll_to_end
+    expect(page).to have_text("全部流した。")
+    click_on "先頭に戻る"
+    wait_for_scroll_top
+    expect(page.evaluate_script("document.activeElement.closest('li')?.textContent")).to include("記事 1")
+    expect(page.evaluate_script("document.activeElement.classList.contains('flow-restore')")).to be(true)
+    expect(within_screen?(".swipe-list > li:first-child")).to be(true)
+  end
+
+  it "「次は Qiita 5 件を流す」を押すと、スクロールが止まる前でも今のフィードの流した分を送り切ってから、Qiita を開いて流し始める。再読込しても流す" do
     zenn, qiita = zenn_and_qiita
     sign_in
     visit root_path(feed: zenn.id)

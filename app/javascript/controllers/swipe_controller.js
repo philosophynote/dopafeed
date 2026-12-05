@@ -157,7 +157,7 @@ export default class extends Controller {
   }
 
   // 先に送ると Turbo の差し替えで、流れ出す途中のカードが消えてしまう。
-  // 払った数は応答を待たずに離した時点で数えさせる。応答で数えると、続けて払ってすぐ「読む」に戻したとき列に並んだ分が抜ける
+  // 払った数は応答を待たずに離した時点で数えさせる。応答で数えると、列に並んだ分だけ節目の演出が払う指から遅れる
   flyOut(direction) {
     this.flying = true
     const form = direction > 0 ? this.saveFormTarget : this.formTarget

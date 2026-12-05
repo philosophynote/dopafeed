@@ -53,7 +53,6 @@
 .swipe-rail.swipe-settling {
   transition: width 200ms ease-out, opacity 200ms ease-out;
 }
-/* 読むモードには帯が無いので、文字の色と火花で段を分ける */
 .milestone-cheer {
   font-size: 3rem;
   line-height: 1;
