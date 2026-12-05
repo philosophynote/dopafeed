@@ -1,6 +1,8 @@
 module SystemScreen
   SCREEN_SIZE = [ 390, 844 ].freeze
   LANDSCAPE_SIZE = SCREEN_SIZE.reverse.freeze
+  # Safari のアドレスバーとタブが出たままの横向き
+  LOW_LANDSCAPE_SIZE = [ 844, 300 ].freeze
   SCREENSHOT_DIR = Rails.root.join("tmp/screenshots")
   DRIVER_READ_TIMEOUT_SECONDS = 20
   WARM_UP_SECONDS = 120
@@ -172,7 +174,8 @@ module SystemScreen
   end
 end
 
-{ dopafeed_chrome: SystemScreen::SCREEN_SIZE, dopafeed_chrome_landscape: SystemScreen::LANDSCAPE_SIZE }.each do |name, size|
+{ dopafeed_chrome: SystemScreen::SCREEN_SIZE, dopafeed_chrome_landscape: SystemScreen::LANDSCAPE_SIZE,
+  dopafeed_chrome_low_landscape: SystemScreen::LOW_LANDSCAPE_SIZE }.each do |name, size|
   Capybara.register_driver name do |app|
     service = Selenium::WebDriver::Service.chrome(args: [ "--log-path=#{SystemScreen::CHROMEDRIVER_LOG}" ])
     Capybara::Selenium::Driver.new(app, browser: :chrome, options: SystemScreen.chrome_options(size), http_client: SystemScreen.chrome_http_client, service: service).tap do |driver|
@@ -192,6 +195,6 @@ RSpec.configure do |config|
   config.before(:suite) { SystemScreen.warm_up_chrome! if SystemScreen.system_examples_to_run? }
 
   config.before(:each, type: :system) do |example|
-    driven_by(example.metadata[:landscape] ? :dopafeed_chrome_landscape : :dopafeed_chrome)
+    driven_by({ true => :dopafeed_chrome_landscape, low: :dopafeed_chrome_low_landscape }.fetch(example.metadata[:landscape], :dopafeed_chrome))
   end
 end

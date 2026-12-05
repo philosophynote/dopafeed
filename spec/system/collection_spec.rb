@@ -286,6 +286,35 @@ RSpec.describe "Collection", type: :system do
     screenshot!("back")
   end
 
+  it "バーが出たままの低い横向き（844×300）では、カードは縮みすぎず、縦に送ればタブバーより上で 40 字の要約を切らずに読める", landscape: :low do
+    reading = card(title: "低い横向き", completed_at: 1.hour.ago, tier: rare, image_url: sample_image_path, summary: Array.new(3) { "・#{"あ" * 40}" }.join("\n"))
+    create(:article_judgment, article: reading.article, **scores_for(rare))
+    sign_in
+    visit card_path(reading)
+
+    page.document.synchronize do
+      height = page.evaluate_script("innerHeight")
+      raise Capybara::ExpectationNotMet, "viewport height #{height}px" unless height == SystemScreen::LOW_LANDSCAPE_SIZE[1]
+    end
+    find("[data-foil-card] button").click
+    flip_settled!
+    page.execute_script("window.scrollTo(0, document.documentElement.scrollHeight)")
+    back = page.evaluate_script(<<~JS)
+      (() => {
+        const back = document.querySelector("[data-card-back]").getBoundingClientRect()
+        const outside = Array.from(document.querySelectorAll("[data-card-back] > :not([aria-hidden]), [data-card-back] li span:last-child")).filter((el) => {
+          const r = el.getBoundingClientRect(); return r.top < back.top || r.bottom > back.bottom
+        }).map((el) => el.tagName + " " + el.textContent.trim().slice(0, 10))
+        const cut = Array.from(document.querySelectorAll("[data-card-back] li span:last-child")).filter((el) => el.scrollHeight > el.clientHeight + 1).length
+        return { outside, cut, bottom: back.bottom, tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }
+      })()
+    JS
+    expect(back["cut"]).to eq(0), "40 字の要約の行が途中で切れている"
+    expect(back["outside"]).to be_empty, "裏からはみ出した: #{back["outside"].inspect}"
+    expect(back["bottom"]).to be <= back["tabTop"], "下まで送ってもカードがタブバーに隠れる: #{back.inspect}"
+    screenshot!("back")
+  end
+
   it "動きを減らす設定では、拡大したカードを回さずに裏へ切り替える" do
     reading = card(title: "回さない記事", completed_at: 1.hour.ago, tier: rare)
     create(:article_judgment, article: reading.article, **scores_for(rare))
