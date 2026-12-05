@@ -169,7 +169,7 @@ RSpec.describe "Process mode", type: :system do
     expect(read_button["aria-expanded"]).to eq("false")
   end
 
-  it "画面を移って戻る・再読込すると「読む」で始まる" do
+  it "画面を移って戻る・再読込すると「読む」で始まり、流し始める" do
     create(:article, title: "記事", published_at: now - 1.hour)
     sign_in
     enter_process_mode
@@ -178,11 +178,13 @@ RSpec.describe "Process mode", type: :system do
     expect(page).to have_css("h1", text: "設定")
     page.go_back
     expect(page).to have_checked_field("読む", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
     expect(page).to have_no_css("[data-process-mode]")
 
     enter_process_mode
     page.refresh
     expect(page).to have_checked_field("読む", visible: :all)
+    expect(page).to have_css("[data-flow-mode]")
     expect(page).to have_no_css("[data-process-mode]")
   end
 
