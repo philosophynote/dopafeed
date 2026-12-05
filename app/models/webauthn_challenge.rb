@@ -1,7 +1,7 @@
 # challenge を cookie に置くと、同じ cookie を送り直すだけで使い回せる。DB の行を消せた要求だけを通す。
 class WebauthnChallenge < ApplicationRecord
   TTL = 5.minutes
-  # 端末で鍵を選んでいる間に期限が切れないよう、画面は期限より早めに取り直す
+  # 端末で鍵を選んでいる間に期限が切れないよう、ブラウザは期限より早めに取り直す
   REFRESH_AFTER = TTL - 1.minute
 
   # パスワードで確かめた登録（first_registration）は、鍵が 0 本の間しか保存できない。鍵で確かめた登録と混ぜない
