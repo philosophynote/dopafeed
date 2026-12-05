@@ -36,6 +36,11 @@ module CollectionHelper
     judgment.total if reading.tier && judgment&.judged? && judgment.tier == reading.tier
   end
 
+  # 要約は行頭に「・」を付けた行で届く。カードの裏は点を自前で描くので外す
+  def card_summary_lines(article)
+    article.summary.to_s.lines.map { |line| line.strip.delete_prefix("・").strip }.reject(&:empty?)
+  end
+
   # 判定中は、あるときだけ出す（いつもは 0 で、段の並びを長くするだけ）
   #
   # @param counts [Hash{String, nil => Integer}] 段の名前（判定中は nil）ごとの枚数

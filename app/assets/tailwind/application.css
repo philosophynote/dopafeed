@@ -451,27 +451,31 @@ main:has(#toast > *) {
   opacity: 0.5;
 }
 
-.foil-card {
+[data-foil] {
   --foil: #aab1bb;
   --foil-light: #e2e7ee;
   --foil-depth: #343941;
   --foil-fill: #aab1bb;
   --foil-rim: 0;
+}
+[data-foil="rare"] {
+  --foil: #e89b54; --foil-light: #ffe3bb; --foil-depth: #5f3324; --foil-fill: #e39a54; --foil-rim: 0.52;
+}
+[data-foil="s-rare"] {
+  --foil: #bb99f9; --foil-light: #f0dcff; --foil-depth: #47346b; --foil-fill: #b079f2; --foil-rim: 1;
+}
+[data-foil="top"] {
+  --foil: #ffce6c; --foil-light: #fff0b5; --foil-depth: #8c5e27; --foil-fill: #fbd370; --foil-rim: 1;
+}
+[data-foil="pending"] {
+  --foil: #9ca3af; --foil-light: #e5e7eb; --foil-depth: #374151; --foil-fill: #9ca3af;
+}
+.foil-card {
   color: #faf8ff;
   border: 1px solid var(--foil);
   box-shadow: 0 0 0 3px var(--foil-depth), 0 20px 48px #060410a0;
 }
-.foil-card[data-foil="rare"] {
-  --foil: #e89b54; --foil-light: #ffe3bb; --foil-depth: #5f3324; --foil-fill: #e39a54; --foil-rim: 0.52;
-}
-.foil-card[data-foil="s-rare"] {
-  --foil: #bb99f9; --foil-light: #f0dcff; --foil-depth: #47346b; --foil-fill: #b079f2; --foil-rim: 1;
-}
-.foil-card[data-foil="top"] {
-  --foil: #ffce6c; --foil-light: #fff0b5; --foil-depth: #8c5e27; --foil-fill: #fbd370; --foil-rim: 1;
-}
-.foil-card[data-foil="pending"] {
-  --foil: #9ca3af; --foil-light: #e5e7eb; --foil-depth: #374151; --foil-fill: #9ca3af;
+[data-foil="pending"] .foil-card {
   border-style: dashed;
 }
 .foil-shade {
@@ -484,10 +488,10 @@ main:has(#toast > *) {
   opacity: var(--foil-rim);
   background: linear-gradient(135deg, #e0c2ff22, transparent 18% 72%, #c49aff15);
 }
-.foil-card[data-foil="rare"] .foil-rim {
+[data-foil="rare"] .foil-rim {
   background: linear-gradient(145deg, #ffd69466, transparent 13% 84%, #ffb87577);
 }
-.foil-card[data-foil="top"] .foil-rim {
+[data-foil="top"] .foil-rim {
   inset: 5px;
   border-width: 2px;
   background: conic-gradient(from 45deg, #8cf4ff55, transparent 14% 27%, #ff97da55 30%, transparent 38% 53%, #b0ffc355 56%, transparent 64% 78%, #ffd67977 82%, transparent 90%);
@@ -500,4 +504,50 @@ main:has(#toast > *) {
 .foil-title {
   border-top: 1px solid #caa6ff78;
   background: linear-gradient(110deg, #25153bf2, #130e22f2);
+}
+.foil-back {
+  background: radial-gradient(ellipse at 50% 20%, #2c1f47, #1c132a 70%);
+}
+.foil-summary {
+  background: #171024eb;
+  border: 1px solid #d1b2ff53;
+  border-left: 3px solid var(--foil);
+}
+.foil-summary-mark {
+  background: var(--foil);
+}
+.foil-radar-grid {
+  stroke: var(--foil);
+  stroke-opacity: 0.56;
+}
+.foil-radar-area {
+  fill: var(--foil-fill);
+  fill-opacity: 0.47;
+  stroke: var(--foil-light);
+}
+.foil-radar-dot {
+  fill: var(--foil-light);
+  stroke: none;
+}
+
+/* 回る箱に overflow を付けると 3D が平らに潰れるため、切り抜きは面に付ける */
+.foil-flip {
+  perspective: 1200px;
+}
+.foil-flip-box {
+  transform-style: preserve-3d;
+  transition: transform var(--flip-duration) cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.foil-flip.is-flipped .foil-flip-box {
+  transform: rotateY(180deg);
+}
+.foil-flip-box > .foil-card {
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.foil-flip-box > .foil-back {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .foil-flip-box { transition: none; }
 }
