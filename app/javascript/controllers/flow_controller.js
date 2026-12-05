@@ -5,12 +5,10 @@ import { enqueue, noteSwipeFailed, noteSwipeSent } from "controllers/submission_
 const ROW_ID_PREFIX = "article_"
 // Safari 26.2 より前は scrollend が無い。止まりを測る秒数を足す代わりに、流れた分をすぐ送り、応答を待つ間に流れた分を次にまとめる
 const SCROLLEND_SUPPORTED = "onscrollend" in window
-// 「次は」で開く先だけを流すのまま始める。URL や sessionStorage に持たせると再読込でも流すで始まり、開いただけで消え始める。
-// モジュールの変数なら再読込で消え、戻る・チップでは立たない
-let carriedTo = null
 
 // 流れた行は DOM から抜かずに薄くして残す。iOS 27 より前の Safari は overflow-anchor を持たず、画面の上の行を抜くと見ている行が跳ねる。
-// 行ごとには送らない。速く払い上げる間に送信が列に積み上がる。モードは写し・bfcache に持ち越さない（開いただけで消え始めないように）
+// 行ごとには送らない。速く払い上げる間に送信が列に積み上がる。
+// 読むモードでは開くたび・戻るたびに流し始めるが、見張りは空から始めるので、開いただけ・戻っただけでは消えない
 export default class extends Controller {
   static targets = ["list", "form", "restoreForm", "restoreTemplate", "result"]
   static values = { submitTimeoutSeconds: Number }
@@ -24,19 +22,6 @@ export default class extends Controller {
       this.toastObserver = new MutationObserver(() => { this.otherToastAwaited = false })
       this.toastObserver.observe(toast, { childList: true })
     }
-    this.resumeCarried()
-  }
-
-  resumeCarried() {
-    if (!carriedTo) return
-
-    const carried = carriedTo === window.location.href
-    carriedTo = null
-    const radio = this.element.querySelector("input[name=mode][value=flow]")
-    if (!carried || !radio) return
-
-    radio.checked = true
-    radio.dispatchEvent(new Event("change", { bubbles: true }))
   }
 
   // 先頭へ戻る間、行は画面の下へ動くだけなので流れない
@@ -60,18 +45,15 @@ export default class extends Controller {
 
   // 送信の終わりのたびに flush からも呼ばれるので、移るのは 1 度だけ。
   // 描かれるまで列を止める。止めないと、待つ間に押した「戻す」などの送信を Turbo が始め、移動の方を取り消す。
-  // 上限の秒数で列を解かない。解くと、遅れて届いた移動が解いた後の送信と競う。通信が切れれば Turbo は全体を読み直すので、列はそこで消える。
-  // 別の画面へのリンクで移動が取り消されたら、描かれた先が違うので持ち越しを捨てる
+  // 上限の秒数で列を解かない。解くと、遅れて届いた移動が解いた後の送信と競う。通信が切れれば Turbo は全体を読み直すので、列はそこで消える
   leave() {
     if (!this.leavingTo || this.left || this.unconfirmed > 0) return
 
     this.left = true
     const href = this.leavingTo
-    carriedTo = href
     enqueue(() => new Promise((resolve) => {
       const rendered = () => {
         document.removeEventListener("turbo:before-render", rendered)
-        if (window.location.href !== href) carriedTo = null
         resolve()
       }
       document.addEventListener("turbo:before-render", rendered)
@@ -93,18 +75,26 @@ export default class extends Controller {
   }
 
   toggle(event) {
-    const flowing = event.target.value === "flow"
+    const flowing = event.target.value !== "process"
     if (flowing === this.flowing) return
 
-    this.flowing = flowing
-    this.element.toggleAttribute("data-flow-mode", flowing)
-    if (flowing) {
-      this.watch()
-    } else {
-      this.stay()
-      this.stopWatching()
-      this.seal()
-    }
+    if (flowing) return this.start()
+
+    this.flowing = false
+    this.element.removeAttribute("data-flow-mode")
+    this.stay()
+    this.stopWatching()
+    this.seal()
+  }
+
+  // 写しを仮に見せている間は流さない。流しの送信を Turbo が始めると、本物を取りにいく画面移動を止め、古い写しのまま残る。
+  // 本物が描かれたら繋がり直すので、そこで始まる
+  start() {
+    if (!this.hasListTarget || document.documentElement.hasAttribute("data-turbo-preview")) return
+
+    this.flowing = true
+    this.element.setAttribute("data-flow-mode", "")
+    this.watch()
   }
 
   // 入る前に上へ流れていた行は、一度画面に入るまで消さない（見てもいない行を消さない）
@@ -279,7 +269,7 @@ export default class extends Controller {
     }
   }
 
-  // 戻した記事は、まだ送っていないまとまりからも外す。外さないと「読む」に切り替えたときに戻した記事をまた消す
+  // 戻した記事は、まだ送っていないまとまりからも外す。外さないと「処理」に切り替えたときに戻した記事をまた消す
   noteSubmit({ target: form }) {
     if (!(form instanceof HTMLFormElement)) return
 
@@ -357,8 +347,10 @@ export default class extends Controller {
     }))
   }
 
-  // 写しと bfcache に薄い行を残すと、戻ったときに消えた記事が並んで見える。届いたか分からない行は未読のまま戻す
+  // 写しと bfcache に薄い行を残すと、戻ったときに消えた記事が並んで見える。届いたか分からない行は未読のまま戻す。
+  // 初めて読み込んだときの pageshow は load の後に来る。それまでに流し始めた行やまとまりを片付けない
   reset(event) {
+    if (event?.type === "pageshow" && !event.persisted) return
     if (event && this.hasListTarget) {
       this.listTarget.querySelectorAll(":scope > li[data-flowed='sent']").forEach((row) => { row.hidden = true })
       this.listTarget.querySelectorAll(":scope > li[data-flowed]:not([hidden])").forEach((row) => this.unflow(row.id))
@@ -372,5 +364,7 @@ export default class extends Controller {
     this.batches = []
     this.element.removeAttribute("data-flow-mode")
     this.stopWatching()
+    // 写しを撮る直前に見張りを始めると、離れる途中のスクロールで流れうる。写しから戻ったときは connect で始まる
+    if (event?.type !== "turbo:before-cache") this.start()
   }
 }
