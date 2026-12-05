@@ -47,7 +47,6 @@
 </div>
 
 <% unless @articles.empty? %>
-  <%# 払う指と一覧の上に重ねるが、触れない。一覧の位置も動かさない %>
   <div class="pointer-events-none fixed inset-x-0 top-1/3 z-30 flex h-40 items-center justify-center overflow-hidden">
     <p class="milestone-cheer font-black italic" data-milestone-target="cheer" data-action="animationend->milestone#finished" aria-live="polite" aria-atomic="true"></p>
     <span class="combo-burst absolute inset-0" data-milestone-target="burst" aria-hidden="true"><% 10.times { |i| %><span style="--i: <%= i %>"></span><% } %></span>

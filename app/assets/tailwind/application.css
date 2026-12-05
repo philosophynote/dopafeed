@@ -111,7 +111,7 @@
   .combo-band.is-nice, .combo-band.is-great, .combo-band.is-great.is-nice, .combo-cheer.is-nice, .combo-cheer.is-great { animation: none; }
   .combo-burst span { display: none; }
 }
-/* 読むモードの節目は画面の上寄りに大きく出す。帯が無いので、文字の色と火花で段を分ける */
+/* 読むモードには帯が無いので、文字の色と火花で段を分ける */
 .milestone-cheer {
   font-size: 3rem;
   line-height: 1;

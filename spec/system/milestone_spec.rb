@@ -88,7 +88,7 @@ RSpec.describe "Milestones in read mode", type: :system do
     wait_until_swiped(10)
     delete_rows(11)
     wait_until_swiped(11)
-    expect(cheer.text(:all)).to eq("")
+    expect(cheer).to have_text("", exact: true, wait: 3)
     expect(Article.where.not(dismissed_at: nil).pluck(:title)).to match_array((1..11).map { |n| title(n) })
   end
 
@@ -116,7 +116,6 @@ RSpec.describe "Milestones in read mode", type: :system do
     undo(article_bookmark_path(Article.find_by!(title: title(4))))
     expect(page).to have_css("article", text: title(4))
     save_rows(4)
-    expect(cheer.text(:all)).to eq("")
     expect(sfx_log.count("fantastic")).to eq(2)
     expect(sfx_log.count("combo_great")).to eq(1)
 
@@ -168,7 +167,6 @@ RSpec.describe "Milestones in read mode", type: :system do
     expect(page).to have_css("article", text: title(2))
     delete_rows(3)
     delete_rows(4)
-    expect(cheer.text(:all)).to eq("")
     expect(sfx_log.count("combo_nice")).to eq(1)
     delete_rows(5)
     expect(cheer).to have_text("Good!")
@@ -198,6 +196,92 @@ RSpec.describe "Milestones in read mode", type: :system do
     expect(sfx_log).not_to include("combo_nice")
     delete_rows(4)
     expect(cheer).to have_text("Good!")
+  end
+
+  it "小さい節目に届いた払いが保存なら、Good! ではなく Fantastic! だけが出る" do
+    with_milestones(small: 2, large: 0)
+    sign_in
+
+    delete_rows(1)
+    save_rows(2)
+    expect(cheer).to have_text("Fantastic!")
+    expect(sfx_log.last).to eq("fantastic")
+    expect(sfx_log).not_to include("combo_nice")
+  end
+
+  it "節目の文字は、すぐ次に節目でない払いをしても消えずに残る" do
+    with_milestones(small: 2, large: 0)
+    sign_in
+
+    delete_rows(1, 2)
+    expect(cheer).to have_text("Good!")
+    wait_until_swiped(2)
+    delete_rows(3)
+    expect(cheer).to have_text("Good!")
+  end
+
+  it "薄い行をタップして 1 本戻すと引く" do
+    with_milestones(small: 2, large: 0)
+    sign_in
+    wait_for_flow
+
+    scroll_past(title(1))
+    expect(page).to have_css("li[data-flowed='sent']", count: 1)
+    page.execute_script("window.scrollTo(0, 0)")
+    find("li[data-flowed]", text: title(1)).click_on("タップで戻す")
+    expect(page).to have_no_css("li[data-flowed]", visible: :all)
+    expect(Article.find_by!(title: title(1))).not_to be_dismissed
+
+    scroll_past(title(2))
+    expect(page).to have_css("li[data-flowed='sent']", count: 1)
+    expect(sfx_log).not_to include("combo_nice")
+    scroll_past(title(3))
+    expect(page).to have_css("li[data-flowed='sent']", count: 2)
+    expect(cheer).to have_text("Good!")
+  end
+
+  it "待ちの上限を越えて失敗に見えた払いも、後から成功が届けば数え直す。押していない瞬間なので演出は出さない" do
+    settings = Dopamine.settings.deep_merge(delete_mode: { combo_small_every: 1, combo_large_every: 0 }, swipe: { submit_timeout_seconds: 1 })
+    allow(Dopamine).to receive(:settings).and_return(settings)
+    sign_in
+    page.execute_script(<<~JS)
+      const original = window.fetch
+      window.fetch = (url, options) => (options?.method || "GET").toUpperCase() === "POST" && !window.__delayed
+        ? (window.__delayed = true, new Promise((resolve) => setTimeout(() => resolve(original(url, options)), 2500)))
+        : original(url, options)
+    JS
+
+    delete_rows(1)
+    expect(cheer).to have_text("Good!")
+    expect(page).to have_css("article", text: title(1), wait: 2)
+    using_wait_time(5) { wait_until_swiped(1) }
+    expect(cheer.text(:all)).to eq("")
+    expect(sfx_log.count("combo_nice")).to eq(1)
+
+    delete_rows(2)
+    expect(cheer).to have_text("Good!")
+    expect(sfx_log.count("combo_nice")).to eq(2)
+  end
+
+  it "保存タブへ移って戻る・再読込すると 0 から数える" do
+    with_milestones(small: 2, large: 0)
+    sign_in
+
+    delete_rows(1)
+    wait_until_swiped(1)
+    find("nav[aria-label='タブバー']").click_on("保存")
+    expect(page).to have_current_path(saved_path)
+    page.go_back
+    expect(page).to have_css("article", text: title(2))
+    delete_rows(2)
+    expect(cheer.text(:all)).to eq("")
+    wait_until_swiped(2)
+
+    page.refresh
+    expect(page).to have_css("article", text: title(3))
+    delete_rows(3)
+    expect(cheer.text(:all)).to eq("")
+    expect(sfx_log).not_to include("combo_nice")
   end
 
   it "「残り n 件を片付ける」は数えない" do

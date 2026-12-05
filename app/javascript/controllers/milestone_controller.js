@@ -3,7 +3,7 @@ import { play } from "controllers/sfx"
 
 const SWIPED = /\/articles\/(\d+)\/(dismissal|bookmark)$/
 
-// 数は記事の id の集まりで持つ。払いは離した瞬間に、流しはサーバーが消したと返した本数を、同じ集まりに入れる。
+// 数を整数でなく記事の id の集まりで持つのは、遅れて届いた払いの成功や戻した後の払い直しで同じ記事を二重に数えないため。
 // サーバーには残さない。読了の「n 連続」やストリークに混ぜると、消すだけで読書の報酬が増える（ADR 0023）
 export default class extends Controller {
   static targets = ["cheer", "burst"]
@@ -41,7 +41,10 @@ export default class extends Controller {
     if (this.counted.delete(id)) this.late.add(id)
   }
 
+  // 処理モードに切り替えた瞬間に送った流しの応答は、切り替えた後に届く。処理モードの間は節目を出さない
   flowed({ detail: { ids } }) {
+    if (this.element.hasAttribute("data-process-mode")) return
+
     this.add(ids)
   }
 
@@ -61,7 +64,7 @@ export default class extends Controller {
   }
 
   // 一度に出すのは一番大きい 1 つ（ADR 0022）。節目は回の最高到達を越えたときだけ。戻して払い直すだけで報酬が出ないようにする。
-  // 保存は記事ごとに一度。まとめて届いた流しは、越えた節目を 1 回だけ出す
+  // 節目でない払いでは出ている文字を消さない。払う間合いが 1 秒より短いと節目が一瞬しか見えない
   add(ids, savedId = null) {
     const before = Math.max(this.best, this.counted.size)
     ids.forEach((id) => this.counted.add(id))
@@ -72,8 +75,7 @@ export default class extends Controller {
 
     if (this.crossed(this.largeEveryValue, before, count)) return this.cheer("great", "Great!", "combo_great", { burst: true })
     if (fantastic) return this.cheer("fantastic", "Fantastic!", "fantastic", { burst: true })
-    if (this.crossed(this.smallEveryValue, before, count)) return this.cheer("good", "Good!", "combo_nice")
-    this.clear()
+    if (this.crossed(this.smallEveryValue, before, count)) this.cheer("good", "Good!", "combo_nice")
   }
 
   crossed(every, before, count) {

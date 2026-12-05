@@ -165,7 +165,7 @@ const CUES = {
     noise({ length: 0.35, volume: 0.07, filter: "highpass", from: 1500, to: 6000 })
     ;[ NOTE.C6, NOTE.E6, NOTE.G6, NOTE.C6 * 2, NOTE.E6 * 2 ].forEach((f, i) => tone(f, { at: 0.04 + i * 0.05, length: 0.4, type: "triangle", volume: 0.09 }))
   },
-  // 保存は消すより一段明るく。combo_nice と同じ C の調で、上へ駆け上がる
+  // 保存は消すより一段明るく
   fantastic: () => [ NOTE.E6, NOTE.G6, NOTE.C6 * 2 ].forEach((f, i) => tone(f, { at: 0.04 + i * 0.06, length: 0.35, type: "triangle", volume: 0.09 })),
   highlight: () => [ NOTE.C6, NOTE.E6, NOTE.G6, NOTE.C6 * 2 ].forEach((f, i) => tone(f, { at: i * 0.07, length: 0.3, type: "triangle", volume: 0.1 })),
   puff: () => noise({ length: 0.3, volume: 0.06, filter: "lowpass", from: 900, to: 200 }),
