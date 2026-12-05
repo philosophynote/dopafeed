@@ -67,9 +67,42 @@ RSpec.describe "Collection", type: :system do
     end
   end
 
-  it "カードを押すと裏が開き、6 軸のレーダーと点が図からはみ出さずに出る。横スクロールが無く、タップ領域は 44px 以上で、図鑑へ戻れる" do
+  it "拡大したカードの箔の枠は段ごとに違う色で判定中は破線、ノーマルにも段の帯が出て 1 行に収まる" do
+    readings = [ *Dopamine.rarity_names, nil ].map do |tier|
+      card(title: "#{tier || "判定中"} のカード", completed_at: 1.hour.ago, tier: tier, image_url: sample_image_path).tap do |reading|
+        create(:article_judgment, article: reading.article, **scores_for(tier)) if tier
+      end
+    end
+    sign_in
+
+    frames = readings.map do |reading|
+      visit card_path(reading)
+      band = find("[data-foil-card] [data-rarity-band]")
+      expect(band).to have_text(reading.tier ? I18n.t("dopamine.rarities.#{reading.tier}", locale: :ja) : "判定中")
+      line_height = page.evaluate_script("parseFloat(getComputedStyle(arguments[0]).lineHeight)", band.native)
+      expect(page.evaluate_script("arguments[0].getBoundingClientRect().height", band.native)).to be < line_height * 2, "帯が折り返している"
+      screenshot!("card-#{reading.tier || "pending"}")
+      page.evaluate_script("(() => { const s = getComputedStyle(document.querySelector('[data-foil-card]')); return [ s.borderTopStyle, s.borderTopColor ] })()")
+    end
+    expect(frames.map(&:first)).to eq(%w[solid solid solid solid dashed])
+    expect(frames.map(&:last).uniq.size).to eq(5), "枠の色が段ごとに違わない: #{frames.inspect}"
+  end
+
+  it "拡大したカードの OGP 画像が読めないと、画像を外してフィードの色地に戻る" do
+    reading = card(title: "画像の壊れた記事", completed_at: 1.hour.ago, tier: rare, image_url: "/no-such-image.png")
+    sign_in
+
+    visit card_path(reading)
+
+    expect(page).to have_css("[data-foil-card] h1", text: "画像の壊れた記事")
+    expect(page).to have_no_css("[data-foil-card] figure")
+    background = page.evaluate_script("getComputedStyle(document.querySelector('[data-foil-card]')).backgroundColor")
+    expect(background).not_to eq("rgba(0, 0, 0, 0)"), "色地が無い"
+  end
+
+  it "カードを押すと拡大したカードが横いっぱいに出てタブバーより上に収まり、レーダーははみ出さず、横スクロール無し、タップ領域 44px 以上で、図鑑へ戻れる" do
     30.times { |i| card(title: "#{i + 1} 枚目", completed_at: Time.current - 1.minute - i.hours) }
-    reading = card(title: "裏を見る、390 幅で 2 行に折り返されるくらい長い見出しの記事", completed_at: Time.current - 2.days, tier: rare)
+    reading = card(title: "裏を見る、390 幅で 2 行に折り返されるくらい長い見出しの記事", completed_at: Time.current - 2.days, tier: rare, image_url: sample_image_path)
     create(:article_judgment, article: reading.article, **scores_for(rare))
     sign_in
     visit collection_path
@@ -79,9 +112,20 @@ RSpec.describe "Collection", type: :system do
     link.click
 
     expect(page).to have_current_path(card_path(reading))
-    expect(page).to have_css("h1", text: "裏を見る")
+    expect(page).to have_css("[data-foil-card] h1", text: "裏を見る")
+    expect(page).to have_link("記事を読む")
     expect(page).to have_css("svg[role='img'] polygon[data-radar-area]")
     expect(page).to have_css("figcaption", text: "合計 #{Dopamine.rarity(rare)[:min_total]} 点")
+    box = page.evaluate_script(<<~JS)
+      (() => {
+        const r = document.querySelector("[data-foil-card]").getBoundingClientRect()
+        const read = Array.from(document.querySelectorAll("p")).find((p) => p.textContent.includes("に読了")).getBoundingClientRect()
+        return { left: r.left, right: r.right, width: r.width, height: r.height, bottom: read.bottom, tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }
+      })()
+    JS
+    expect(box["width"]).to be_within(1).of(viewport_width - 32), "カードは横いっぱい（左右の余白だけ空ける）"
+    expect(box["height"]).to be_within(1).of(box["width"] * 4 / 3), "3:4"
+    expect(box["bottom"]).to be <= box["tabTop"], "カードと読了日がタブバーに隠れる"
     clipped = page.evaluate_script(<<~JS)
       (() => {
         const svg = document.querySelector("svg[role='img']")
@@ -99,7 +143,7 @@ RSpec.describe "Collection", type: :system do
       }).filter(([, w, h]) => w < 44 || h < 44)
     JS
     expect(small).to be_empty, "44px 未満のタップ領域: #{small.inspect}"
-    screenshot!("back")
+    screenshot!("card")
 
     click_on "図鑑へ戻る"
     expect(page).to have_current_path(collection_path)

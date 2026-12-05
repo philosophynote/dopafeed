@@ -24,16 +24,30 @@ RSpec.describe "Cards", type: :request do
   context "ログイン済み" do
     before { sign_in_as(create(:user)) }
 
-    it "カードの裏に、カード・段・6 軸のレーダーと点・合計・「記事を開く」が出る" do
+    it "上の段に「図鑑へ戻る」と「記事を読む」、新しい絵柄のカードに段の帯・合計点・見出し・フィード名、下に読了日と 6 軸のレーダーが出る" do
       reading = card(tier: rare[:name], judged_as: rare[:name], title: "裏を見る記事", url: "https://example.com/back")
 
       get card_path(reading)
 
       expect(response).to have_http_status(:ok)
-      expect(page).to have_css("h1", text: "裏を見る記事")
-      expect(page).to have_css("li[data-tier='#{rare[:name]}']")
-      expect(page.find("li[data-tier]")).to have_no_css("a"), "カードの面はリンクにしない（記事は下のボタンで開く）"
-      expect(page).to have_text("#{rare[:min_total]} 点 ・ レアカード", normalize_ws: true)
+      header = page.find("header")
+      expect(header).to have_link("図鑑へ戻る", href: collection_path(anchor: "card_reading_#{reading.id}")), "見ていたカードの位置へ戻す"
+      link = header.find_link("記事を読む", href: "https://example.com/back")
+      expect(link[:target]).to eq("_blank")
+      expect(link[:rel]).to include("noopener")
+      expect(page).to have_no_link("記事を開く")
+
+      foil = page.find("[data-foil-card]")
+      expect(foil[:"data-tier"]).to eq(rare[:name])
+      expect(foil[:"data-foil"]).to eq("rare")
+      expect(foil).to have_no_css("a"), "カードの面はリンクにしない（記事は上のボタンで開く）"
+      expect(foil.find("[data-rarity-band]")).to have_text("レア")
+      expect(foil.find("[data-card-score]")).to have_text("#{rare[:min_total]} / #{ArticleJudgment.max_total}", normalize_ws: true)
+      expect(foil).to have_css("h1", text: "裏を見る記事")
+      expect(foil).to have_text(reading.article.feed.title)
+      expect(page).to have_text("10月6日（火）に読了")
+      expect(page).to have_no_text("#{rare[:min_total]} 点 ・ レアカード", normalize_ws: true), "段と点はカードの帯と札が見せる"
+
       points = reading.article.judgment.points
       label = ArticleJudgment::AXES.map { |axis| "#{I18n.t(axis, scope: "judgment.axes", locale: :ja)} #{points[axis]}" }.join("、")
       chart = page.find("svg[role='img'][aria-label='#{label}']")
@@ -43,30 +57,51 @@ RSpec.describe "Cards", type: :request do
       expect(chart.all("circle").map { |dot| [ dot[:cx].to_f, dot[:cy].to_f ] }).to eq(helper.radar_vertices(points.values))
       expect(chart.all("text").map { |text| text.text(normalize_ws: true) }).to eq(points.map { |axis, point| "#{I18n.t(axis, scope: "judgment.axes", locale: :ja)} #{point}" })
       expect(page).to have_css("figcaption", text: "合計 #{rare[:min_total]} 点")
-      link = page.find_link("記事を開く", href: "https://example.com/back")
-      expect(link[:target]).to eq("_blank")
-      expect(link[:rel]).to include("noopener")
       expect(page.find("nav").find_link("図鑑")["aria-current"]).to eq("page")
-      expect(page).to have_link("図鑑へ戻る", href: collection_path(anchor: "card_reading_#{reading.id}")), "見ていたカードの位置へ戻す"
     end
 
-    it "判定できなかった記事のカードは、図を出さずに理由を出す。判定中のカードは届くのを待つと出す" do
+    it "OGP 画像のある記事は画像を背景に敷き、無い記事はフィードの色地になる" do
+      get card_path(card(tier: rare[:name], image_url: "https://example.com/og.png"))
+      image = page.find("[data-foil-card] img")
+      expect(image[:src]).to eq("https://example.com/og.png")
+      expect(image[:referrerpolicy]).to eq("no-referrer")
+
+      plain = card(tier: rare[:name], image_url: nil)
+      get card_path(plain)
+      foil = page.find("[data-foil-card]")
+      expect(foil).to have_no_css("img")
+      expect(foil[:class].split).to include(Object.new.extend(CollectionHelper).feed_tone(plain.article.feed)), "地の色が無いと白い文字が灰の地に乗って読めない"
+    end
+
+    it "ノーマルのカードにも段の帯を出す" do
+      get card_path(card(tier: names.first, judged_as: names.first))
+
+      expect(page.find("[data-foil-card] [data-rarity-band]")).to have_text("ノーマル")
+      expect(page.find("[data-foil-card]")[:"data-foil"]).to eq("base")
+      expect(page).to have_css("[data-card-score]")
+    end
+
+    it "判定できなかった記事のカードは、点の札と図を出さずに理由を出す。判定中のカードは帯が「判定中」で、届くのを待つと出す" do
       get card_path(card(tier: names.first))
+      expect(page.find("[data-rarity-band]")).to have_text("ノーマル")
+      expect(page).to have_no_css("[data-card-score]")
       expect(page).to have_no_css("svg[role='img']")
-      expect(page).to have_text("判定できず ・ ノーマルカード", normalize_ws: true)
       expect(page).to have_text("この記事は判定できなかったので、点はありません。")
 
       get card_path(card(tier: nil))
+      expect(page.find("[data-foil-card]")[:"data-foil"]).to eq("pending")
+      expect(page.find("[data-rarity-band]")).to have_text("判定中")
+      expect(page).to have_no_css("[data-card-score]")
       expect(page).to have_no_css("svg[role='img']")
-      expect(page).to have_text("判定中")
       expect(page).to have_text("判定が届くと、6 軸の点がここに出ます。")
     end
 
-    it "枠と判定の段が食い違うカードは「判定できず」と言わず、図に付け直した時の段を添える" do
+    it "枠と判定の段が食い違うカードは点の札を出さず（「24 / 30 ノーマル」を見せない）、図に付け直した時の段を添える" do
       get card_path(card(tier: names.first, judged_as: rare[:name]))
 
+      expect(page.find("[data-rarity-band]")).to have_text("ノーマル")
+      expect(page).to have_no_css("[data-card-score]")
       expect(page).to have_no_text("判定できず")
-      expect(page).to have_css("p", text: /\Aノーマルカード\z/)
       expect(page).to have_css("figcaption", text: "合計 #{rare[:min_total]} 点 ・ 付け直すとレア")
     end
 

@@ -18,6 +18,24 @@ module CollectionHelper
     end
   end
 
+  MIDDLE_FOILS = %w[rare s-rare].freeze
+
+  # @return [String] 拡大したカードの data-foil。色そのものは CSS の .foil-card が持つ
+  def foil_tone(name)
+    if name.nil? then "pending"
+    elsif name == Dopamine.top_rarity[:name] then "top"
+    else middle_rarity_style(name, MIDDLE_FOILS) || "base"
+    end
+  end
+
+  # 枠と判定の段が食い違うカードに点を添えると「24 / 30 ノーマル」になり、境界と合わない
+  #
+  # @return [Integer, nil]
+  def foil_score(reading)
+    judgment = reading.article.judgment
+    judgment.total if reading.tier && judgment&.judged? && judgment.tier == reading.tier
+  end
+
   # 判定中は、あるときだけ出す（いつもは 0 で、段の並びを長くするだけ）
   #
   # @param counts [Hash{String, nil => Integer}] 段の名前（判定中は nil）ごとの枚数
