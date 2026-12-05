@@ -113,6 +113,28 @@ RSpec.describe "Passkeys", type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
+    it "パスワードで確かめた後、作り終える前に別の鍵が足されていたら保存しない（パスワードで足せるのは 1 本目だけ）" do
+      options = registration_options
+      register_passkey(webauthn_client, owner: user)
+
+      expect {
+        register(client.create(challenge: options.fetch("challenge"), user_verified: true))
+      }.not_to change(Passkey, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "パスワードで確かめた 1 本目の検証と保存の間に別の鍵が足されても、保存しない" do
+      credential = registered_credential
+      allow_any_instance_of(WebAuthn::PublicKeyCredentialWithAttestation).to receive(:verify).and_wrap_original do |original, *args, **kwargs|
+        original.call(*args, **kwargs).tap { register_passkey(webauthn_client, owner: user, name: "Mac") }
+      end
+
+      register(credential)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(user.passkeys.pluck(:name)).to eq([ "Mac" ])
+    end
+
     it "1 回の確認で足せるのは 1 本だけ（同じ challenge への 2 度目は通さない）" do
       options = registration_options
       register(client.create(challenge: options.fetch("challenge"), user_verified: true))

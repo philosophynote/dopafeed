@@ -21,6 +21,7 @@ Face ID・パスコードでログインする鍵（パスキー）を足す・�
 - Given ログイン済み When 正しいパスワードで「この端末で追加」 Then 端末に作らせる options（user handle は乱数、メールを含まない、residentKey・userVerification は required、登録済みは excludeCredentials）が返り、応答を保存して一覧に出る
 - Given ログイン直後 When パスワードの確認を経ない応答を送る Then 保存しない（422）
 - Given パスキーが 1 本も無い・誤ったパスワード When 追加 Then challenge を出さず、「パスワードが違います」
+- Given パスワードで確かめて 1 本目を作っている間 When 先に別の鍵が足された（検証と保存の間でも） Then 保存しない（パスワードで足せるのは鍵が 0 本の間だけ。数えるのと保存はユーザーの錠の中）
 - Given パスキーが 1 本以上 When パスワードだけで追加・外す Then 通さない（「Face ID で確かめられませんでした」）。登録済みの鍵の応答（再認証用の challenge、本人確認 required）でだけ通る。別のユーザーの鍵・使い回した応答では通らない
 - Given 3 分以内に確かめを 10 回（追加と外すを合わせ、IP を変えても同じユーザーで数える） When 11 回目 Then 429「試行が多すぎます」
 - Given 期限切れ・別セッション・使用済みの challenge、別の origin の応答、本人確認を経ていない応答、壊れた応答 When 送る Then 保存しない（422、500 にしない）

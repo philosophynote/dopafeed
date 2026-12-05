@@ -307,12 +307,8 @@ user.sessions.destroy_all   # 既存の Cookie を全部無効にする（Rails 
 kamal console
 ```
 ```ruby
-user = User.sole
-user.transaction do
-  user.passkeys.destroy_all
-  user.update!(password: "新しいパスワード")
-  user.sessions.destroy_all   # なくした端末に残る Cookie も無効にする
-end
+User.sole.recover_from_lost_passkeys!(password: "新しいパスワード")
+# 鍵・進行中の challenge・セッション（なくした端末の Cookie を含む）を消し、パスワードを入れ替える。1 つのトランザクション
 ```
 1. ログイン画面に「パスワード」の欄が戻ったのを確かめ、新しいパスワードでログインする
 2. 設定 →「パスキー」で、手元の端末で足し直す

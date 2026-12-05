@@ -55,6 +55,16 @@ RSpec.describe "PasskeySessions", type: :request do
     expect(passkey.reload.sign_count).to eq(0)
   end
 
+  it "検証の後、セッションを作る前に鍵を全部消す復旧が入っても、消した鍵でのセッションは残さない" do
+    credential = assertion
+    allow_any_instance_of(WebAuthn::PublicKeyCredentialWithAssertion).to receive(:verify).and_wrap_original do |original, *args, **kwargs|
+      original.call(*args, **kwargs).tap { user.recover_from_lost_passkeys!(password: "new-password") }
+    end
+
+    expect { log_in(credential) }.not_to change(Session, :count)
+    expect(response).to have_http_status(:unprocessable_entity)
+  end
+
   it "ログイン前に開こうとした画面へ戻す" do
     get learning_path
     log_in(assertion)

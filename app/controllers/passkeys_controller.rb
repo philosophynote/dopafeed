@@ -9,14 +9,13 @@ class PasskeysController < ApplicationController
 
   # 検証より先に challenge を使い切る。検証に落ちた応答で同じ challenge をもう一度試させない。
   def create
-    challenge = WebauthnChallenge.consume(purpose: :registration, holder: webauthn_holder)
+    challenge, purpose = consume_registration_challenge
     return render_ceremony_error unless challenge
 
     credential = verified_registration(challenge)
     return render_ceremony_error unless credential
+    return render_ceremony_error unless save_passkey(credential, first: purpose == :first_registration)
 
-    Current.user.passkeys.create!(external_id: credential.id, public_key: credential.public_key, sign_count: credential.sign_count,
-                                  name: Passkey.device_name(request.user_agent))
     flash[:notice] = "パスキーを足しました"
     render json: { location: passkeys_path }, status: :created
   rescue ActiveRecord::RecordInvalid
@@ -33,6 +32,24 @@ class PasskeysController < ApplicationController
   end
 
   private
+
+  def consume_registration_challenge
+    %i[registration first_registration].each do |purpose|
+      challenge = WebauthnChallenge.consume(purpose: purpose, holder: webauthn_holder)
+      return [ challenge, purpose ] if challenge
+    end
+    nil
+  end
+
+  # パスワードで確かめた後に別の鍵が足されていたら、閉じた入口で 2 本目を足すことになる。数えるのと保存を錠の中で行う
+  def save_passkey(credential, first:)
+    Current.user.with_lock do
+      next false if first && Current.user.passkeys.exists?
+
+      Current.user.passkeys.create!(external_id: credential.id, public_key: credential.public_key, sign_count: credential.sign_count,
+                                    name: Passkey.device_name(request.user_agent))
+    end
+  end
 
   # gem は応答の id と rawId の一致しか見ず、公開鍵は署名された authenticatorData から取る。
   # 保存する id がその公開鍵の鍵のものだと確かめないと、別の鍵の id で公開鍵を登録できてしまう

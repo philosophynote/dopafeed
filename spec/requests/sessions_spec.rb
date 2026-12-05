@@ -60,6 +60,16 @@ RSpec.describe "Sessions", type: :request do
       expect(response.body).to include("パスワードでのログインは閉じています。パスキーでログインしてください")
     end
 
+    it "パスワードを照合している間に 1 本目の鍵が足されても、セッションを作らない" do
+      Passkey.delete_all
+      allow(User).to receive(:authenticate_by).and_wrap_original do |original, **args|
+        original.call(**args).tap { create(:passkey, user: user) }
+      end
+
+      expect { post session_path, params: { password: "password" } }.not_to change(Session, :count)
+      expect(response).to redirect_to(new_session_path)
+    end
+
     it "ログイン画面にパスワードの欄を出さない" do
       get new_session_path
 
