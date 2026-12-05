@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { play } from "controllers/sfx"
+import { swipeRows } from "controllers/swipe_rows"
 
 const COUNT_UP_MS = 600
 
@@ -7,7 +8,6 @@ const COUNT_UP_MS = 600
 // コンボはサーバーに残さない。読了の「n 連続」やストリークに混ぜると、消すだけで読書の報酬が増える
 export default class extends Controller {
   static targets = ["list", "switch", "status", "combo", "count", "band", "cheer", "burst", "result", "resultCount", "resultTime", "resultPace", "resultBreakdown"]
-  static outlets = ["swipe"]
   static values = { smallEvery: Number, largeEvery: Number }
 
   connect() {
@@ -33,7 +33,7 @@ export default class extends Controller {
     this.syncReadable(processing)
     this.syncSwitch()
     if (processing) {
-      this.swipeOutlets.forEach((row) => row.collapse())
+      swipeRows(this).forEach((row) => row.collapse())
       this.startedAt = performance.now()
       this.counted = new Set()
       this.late = new Set()
