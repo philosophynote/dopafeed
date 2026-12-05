@@ -11,6 +11,12 @@ RSpec.describe ArticleJudgment do
     expect(judgment.total).to eq(24)
   end
 
+  it "満点は軸の数と段の数の積（6 軸すべて最高の点の合計）" do
+    best = ArticleJudgment::AXES.index_with { ArticleJudgment::LEVELS - 1.0 }
+
+    expect(ArticleJudgment.max_total).to eq(build(:article_judgment, **best).total)
+  end
+
   it "tier は合計点が入る段の名前。失敗の行は一番下の段" do
     Dopamine.rarity_names.each do |name|
       expect(build(:article_judgment, **scores_for(name)).tier).to eq(name)

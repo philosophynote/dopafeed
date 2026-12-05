@@ -10,6 +10,10 @@ class ArticleJudgment < ApplicationRecord
   scope :judged, -> { where.not(judged_at: nil) }
   scope :failed, -> { where.not(failed_at: nil) }
 
+  def self.max_total
+    AXES.size * LEVELS
+  end
+
   def judged?
     judged_at.present?
   end

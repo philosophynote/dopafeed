@@ -450,3 +450,54 @@ main:has(#toast > *) {
 .feed-chip:has([data-count="0"]) {
   opacity: 0.5;
 }
+
+.foil-card {
+  --foil: #aab1bb;
+  --foil-light: #e2e7ee;
+  --foil-depth: #343941;
+  --foil-fill: #aab1bb;
+  --foil-rim: 0;
+  color: #faf8ff;
+  border: 1px solid var(--foil);
+  box-shadow: 0 0 0 3px var(--foil-depth), 0 20px 48px #060410a0;
+}
+.foil-card[data-foil="rare"] {
+  --foil: #e89b54; --foil-light: #ffe3bb; --foil-depth: #5f3324; --foil-fill: #e39a54; --foil-rim: 0.52;
+}
+.foil-card[data-foil="s-rare"] {
+  --foil: #bb99f9; --foil-light: #f0dcff; --foil-depth: #47346b; --foil-fill: #b079f2; --foil-rim: 1;
+}
+.foil-card[data-foil="top"] {
+  --foil: #ffce6c; --foil-light: #fff0b5; --foil-depth: #8c5e27; --foil-fill: #fbd370; --foil-rim: 1;
+}
+.foil-card[data-foil="pending"] {
+  --foil: #9ca3af; --foil-light: #e5e7eb; --foil-depth: #374151; --foil-fill: #9ca3af;
+  border-style: dashed;
+}
+.foil-shade {
+  background: linear-gradient(180deg, #170e27a0, transparent 25%, transparent 55%, #140d22cc 82%, #140d22);
+}
+.foil-rim {
+  inset: 6px;
+  border: 1px solid var(--foil);
+  border-radius: 13px;
+  opacity: var(--foil-rim);
+  background: linear-gradient(135deg, #e0c2ff22, transparent 18% 72%, #c49aff15);
+}
+.foil-card[data-foil="rare"] .foil-rim {
+  background: linear-gradient(145deg, #ffd69466, transparent 13% 84%, #ffb87577);
+}
+.foil-card[data-foil="top"] .foil-rim {
+  inset: 5px;
+  border-width: 2px;
+  background: conic-gradient(from 45deg, #8cf4ff55, transparent 14% 27%, #ff97da55 30%, transparent 38% 53%, #b0ffc355 56%, transparent 64% 78%, #ffd67977 82%, transparent 90%);
+}
+.foil-band {
+  color: #1b1031;
+  background: linear-gradient(120deg, var(--foil-light), var(--foil));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+}
+.foil-title {
+  border-top: 1px solid #caa6ff78;
+  background: linear-gradient(110deg, #25153bf2, #130e22f2);
+}

@@ -1,0 +1,36 @@
+RSpec.describe CollectionHelper do
+  let(:names) { Dopamine.rarity_names }
+
+  describe "#foil_tone" do
+    it "段の並びで箔の色を決める。一番下は base、頂点は top、間の段は下から rare・s-rare" do
+      expect(names.map { |name| helper.foil_tone(name) }).to eq(%w[base rare s-rare top])
+    end
+
+    it "判定中は pending、古い版が書いた yml に無い名前は一番下と同じ" do
+      expect(helper.foil_tone(nil)).to eq("pending")
+      expect(helper.foil_tone("common")).to eq("base")
+    end
+  end
+
+  describe "#foil_score" do
+    def reading(tier:, judged_as: nil)
+      create(:reading, :completed, tier: tier).tap do |reading|
+        create(:article_judgment, article: reading.article, **scores_for(judged_as)) if judged_as
+      end
+    end
+
+    it "枠と判定の段が同じなら合計点" do
+      expect(helper.foil_score(reading(tier: names.second, judged_as: names.second))).to eq(Dopamine.rarity(names.second)[:min_total])
+    end
+
+    it "判定中・判定できず・枠と判定の段が食い違うカードには点を出さない" do
+      failed = reading(tier: names.first)
+      create(:article_judgment, :failed, article: failed.article)
+
+      expect(helper.foil_score(reading(tier: nil, judged_as: names.second))).to be_nil
+      expect(helper.foil_score(reading(tier: names.first))).to be_nil
+      expect(helper.foil_score(failed)).to be_nil
+      expect(helper.foil_score(reading(tier: names.first, judged_as: names.second))).to be_nil
+    end
+  end
+end
