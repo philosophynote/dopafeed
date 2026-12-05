@@ -49,12 +49,7 @@ module SystemSwipe
     find("article", text: title).evaluate_script("parseFloat(getComputedStyle(this.parentElement.querySelector('[data-swipe-target=#{target}]')).opacity)")
   end
 
-  def enter_process_mode
-    choose "処理", allow_label_click: true
-    expect(page).to have_css("[data-process-mode]")
-  end
-
-  # 閾値の先まで引いて離す。処理モードでは左が削除、右が保存
+  # 閾値の先まで引いて離す。左が削除、右が保存
   def flick_row(title, direction)
     width = card_width(title)
     reach = width * Dopamine.settings.dig(:swipe, :dismiss_threshold_ratio) * 1.3

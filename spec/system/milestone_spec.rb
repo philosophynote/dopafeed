@@ -295,16 +295,6 @@ RSpec.describe "Milestones in read mode", type: :system do
     expect(sfx_log).not_to include("combo_nice")
   end
 
-  it "処理モードの払いはコンボの帯だけが数え、この演出は出ない" do
-    with_milestones(small: 2, large: 4)
-    sign_in
-    enter_process_mode
-
-    delete_rows(1, 2)
-    expect(find("[data-process-mode-target='cheer']", visible: :all)).to have_text("NICE!")
-    expect(cheer.text(:all)).to eq("")
-  end
-
   it "動きを減らす設定では、文字と音は出るが動かず、その場で薄れて消える。火花は散らない" do
     with_milestones(small: 2, large: 4)
     sign_in

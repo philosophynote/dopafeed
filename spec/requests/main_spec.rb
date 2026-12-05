@@ -64,7 +64,6 @@ RSpec.describe "Main", type: :request do
       expect(page).to have_css("article h2", text: "残る記事")
       expect(page).to have_no_text("興味なしの記事")
       expect(page.find("nav[aria-label='タブバー']")).to have_css("[data-unread-badge]", text: "1")
-      expect(page).to have_no_css("li[data-swipe-dismiss-needs-process-mode-value]")
       expect(page.find("article")).to have_css("form[hidden][data-swipe-target='form'][action='#{article_dismissal_path(article)}']", visible: :all)
       expect(page.find("li", text: "残る記事")).to have_css("[data-swipe-target='rail']", visible: :all)
       expect(page).to have_no_button("削除")

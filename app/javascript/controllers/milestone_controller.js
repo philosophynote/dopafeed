@@ -24,10 +24,7 @@ export default class extends Controller {
     this.clear()
   }
 
-  // 処理モードの払いはコンボの帯が数える。両方で鳴らすと 1 本に節目の音が 2 つ重なる
   swiped({ detail: { form } }) {
-    if (this.element.hasAttribute("data-process-mode")) return
-
     const [id, kind] = this.parse(form)
     if (!id) return
 
@@ -41,10 +38,7 @@ export default class extends Controller {
     if (this.counted.delete(id)) this.late.add(id)
   }
 
-  // 処理モードに切り替えた瞬間に送った流しの応答は、切り替えた後に届く。処理モードの間は節目を出さない
   flowed({ detail: { ids } }) {
-    if (this.element.hasAttribute("data-process-mode")) return
-
     this.add(ids)
   }
 
