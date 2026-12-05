@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant phone-landscape (@media (orientation: landscape) and (max-height: 500px));
+
 .confetti {
   position: absolute;
   inset: 0;
@@ -533,6 +535,15 @@ main:has(#toast > *) {
 /* 回る箱に overflow を付けると 3D が平らに潰れるため、切り抜きは面に付ける */
 .foil-flip {
   perspective: 1200px;
+  /* 高さは上の段（余白込み 4.25rem）・下の余白・タブバー（3.5rem＋安全域）を引いた残り。横幅だけで決めると横向きで画面の外に出る */
+  @variant phone-landscape {
+    --card-h: calc(100dvh - 8.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    aspect-ratio: auto;
+    height: var(--card-h);
+    width: min(100%, calc(var(--card-h) * 2.2));
+    margin-inline: auto;
+    perspective: 2000px;
+  }
 }
 .foil-flip-box {
   transform-style: preserve-3d;
