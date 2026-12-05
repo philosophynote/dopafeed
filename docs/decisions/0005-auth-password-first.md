@@ -8,4 +8,4 @@
 - **メールでのパスワードリセットは消す**（/passwords の controller・mailer・views・route）。本番に SMTP が無く届かないうえ、認証の外に「メールを送らせる口」が残る。忘れたら docs/runbook.md 2-f の console 手順。SMTP を入れる日が来たら戻す
 - 期限切れや二重ログインで残った Session 行は消さずに残す（通さないので穴にはならない。一人用で溜まっても数十行）。掃除の Job は要るようになったら足す
 - test 環境の cache_store は memory_store（rate_limit を数えさせるため。null_store では効かない）。例ごとに `Rails.cache.clear`
-- パスキーは引き続き後で（別 ADR）
+- パスキーは引き続き後で（別 ADR）→ 2026-12-04 ADR 0041 で入れる（#214）

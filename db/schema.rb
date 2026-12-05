@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_074133) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_160002) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -118,6 +118,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_074133) do
     t.index ["url"], name: "index_feeds_on_url", unique: true
   end
 
+  create_table "passkeys", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.string "external_id", null: false
+    t.text "public_key", null: false
+    t.integer "sign_count", default: 0, null: false
+    t.string "name", null: false
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["external_id"], name: "index_passkeys_on_external_id", unique: true
+    t.index ["user_id"], name: "index_passkeys_on_user_id"
+  end
+
   create_table "persona_comments", force: :cascade do |t|
     t.integer "article_id", null: false
     t.string "persona_id", null: false
@@ -209,7 +222,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_074133) do
     t.string "password_digest", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "webauthn_id", null: false
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
+    t.index ["webauthn_id"], name: "index_users_on_webauthn_id", unique: true
+  end
+
+  create_table "webauthn_challenges", force: :cascade do |t|
+    t.string "challenge", null: false
+    t.string "purpose", null: false
+    t.string "holder", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.index ["expires_at"], name: "index_webauthn_challenges_on_expires_at"
+    t.index ["holder", "purpose"], name: "index_webauthn_challenges_on_holder_and_purpose"
   end
 
   create_table "weekly_comments", force: :cascade do |t|
@@ -228,6 +253,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_074133) do
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "article_judgments", "articles", on_delete: :cascade
   add_foreign_key "articles", "feeds"
+  add_foreign_key "passkeys", "users"
   add_foreign_key "persona_comments", "articles", on_delete: :cascade
   add_foreign_key "purged_articles", "feeds", on_delete: :cascade
   add_foreign_key "readings", "articles"

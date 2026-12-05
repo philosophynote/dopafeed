@@ -34,6 +34,7 @@ gem "guess_html_encoding"
 gem "ruby_llm", "~> 2.2"
 
 gem "web-push"
+gem "webauthn", "~> 3.5"
 
 gem "octokit"
 gem "faraday-retry"
