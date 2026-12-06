@@ -78,6 +78,25 @@ RSpec.describe JudgeArticleJob, type: :job do
     end
   end
 
+  describe "設定画面で判定をオフにしている間" do
+    before { AppSetting.write!(judgments_enabled: false) }
+
+    it "記事を積まない" do
+      expect { described_class.enqueue_if_awaiting(article) }.not_to have_enqueued_job(described_class)
+    end
+
+    it "オフにする前に積まれた分も呼ばず、待っている枠は一番下の段に決めて配る" do
+      article.reading.update!(tier: nil)
+      stream = Turbo::StreamsChannel.send(:stream_name_from, [ article.reading, :tier ])
+
+      expect { described_class.perform_now(article) }.to have_broadcasted_to(stream)
+
+      expect(Judgments::ArticleScorer).not_to have_received(:new)
+      expect(article.reload.judgment).to be_nil
+      expect(article.reading.reload.tier).to eq(Dopamine.base_rarity[:name])
+    end
+  end
+
   it "判定済み・失敗済みなら呼ばない（記事 1 本に 1 回。二度払いしない）" do
     create(:article_judgment, :failed, article: article)
 

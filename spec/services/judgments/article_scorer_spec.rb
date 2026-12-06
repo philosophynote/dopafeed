@@ -129,6 +129,12 @@ RSpec.describe Judgments::ArticleScorer do
       with_env("TYPESAFE_API_KEY" => nil) { expect(described_class).not_to be_configured }
     end
 
+    it "設定画面で判定をオフにしていれば偽" do
+      AppSetting.write!(judgments_enabled: false)
+
+      expect(described_class).not_to be_configured
+    end
+
     it "yml に judgment が無ければ偽" do
       allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.except(:judgment))
 

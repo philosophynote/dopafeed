@@ -19,6 +19,7 @@
 8. 「効果音」トグル（#100、ADR 0022。モックに無い）。端末ごと（localStorage）で、初期値はオン。補足「消音スイッチが ON のときは鳴らない」。オンに戻すと試しに 1 回鳴る
 9. 「コメントの人物」（→ Personas。#172、docs/screens/personas.md）
 10. 「パスキー」（→ Passkeys。#214、docs/screens/passkeys.md）。「サインアウト」と同じ「アカウント」の枠の上に置く
+11. 「レア度の判定」スイッチ（#248、ADR 0045）。補足「オフの間は AI が記事を採点しない」。「コメントの人物」と「効果音」の間。値は DB（`app_settings`）で、初期値はオン。押すと `PATCH /judgment_setting` で保存し、設定画面を描き直す
 
 ## 遷移
 - Main の歯車 → Learning（full page）
@@ -29,6 +30,7 @@
 - Given claude_api_calls が今月 212 件 When Learning を開く Then 「要約 212 回」が出る
 - Given 「学習をリセット」When 確認して実行 Then フィード重みが初期値に戻り、読了・いいねの記録は消えない
 - Given 初めて開いた When 「効果音」を見る Then オン。切り替えると再読込しても残り、オフならどの画面でも鳴らない（#100）
+- Given 初めて開いた When 「レア度の判定」を見る Then オン。切ると再読込しても残り、オフの間は記事を開いても本文を取り込んでも判定 API を呼ばず、新しい枠は一番下の段になる（#248）
 
 ## 使う設定の鍵
 dopamine.yml: `claude.summary_model`, `claude.daily_call_limit`
@@ -40,6 +42,6 @@ personas.yml: なし
 ## 未決
 1. 金額の見積もり方（モデル別単価を yml に持つか、回数だけ出すか）
 2. 「学習をリセット」の範囲（フィード重みだけ？ 興味なし履歴も？）
-3. ユーザー設定の置き場所（users に列 / settings テーブル / Solid Cache は不可）
+3. ~~ユーザー設定の置き場所（users に列 / settings テーブル / Solid Cache は不可）~~ → **決定（#248、ADR 0045）**: 1 行だけの `app_settings` 表。Job からも読む設定はここに置く
 4. 第一の陣では「サインアウト」と「ホーム画面に追加（→ Install）」への導線だけの最小版を Unit 5 で置く（main.md / install.md / login.md はこの前提で書いた）。通知トグル・学習状態・Claude 利用状況は第二の陣
     → **Unit 5 で置いた**: `/learning`（`LearningController#show`）。「ホーム画面に追加」は Install ができるまで無効のボタン → Unit 10a で `/install` へのリンクにした

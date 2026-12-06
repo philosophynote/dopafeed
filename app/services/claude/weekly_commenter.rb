@@ -79,16 +79,12 @@ module Claude
         title, feed = [ card.article.title, card.article.feed.title ].map do |text|
           cut(escape(text), remaining).tap { |kept| remaining -= kept.size }
         end
-        rows << { title: title, feed: feed, rarity: rarity(card.tier) }
+        rows << { title: title, feed: feed }
       end
     end
 
     def cut(text, limit)
       text.size <= limit ? text : text[0, limit].sub(/&[a-z]*\z/, "")
-    end
-
-    def rarity(tier)
-      tier ? I18n.t("dopamine.rarities.#{tier}", locale: :ja, default: tier) : "判定中"
     end
 
     def escape(string)

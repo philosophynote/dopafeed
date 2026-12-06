@@ -199,7 +199,7 @@ RSpec.describe "Articles", type: :request do
         expect(box).to have_text("? ? ?")
         expect(box).to have_button("コメントを見る")
         expect(box.find("form")[:action]).to eq(article_comments_path(article))
-        expect(box).to have_text("人物は AI による架空のキャラクターです。本人の発言ではありません")
+        expect(box).to have_text("AI による解説です。内容は確かめてからお使いください")
         order = card.all("turbo-frame#summary_article_#{article.id}, section[aria-label='コメント'], a[data-action='sheet#open']")
         expect(order.map { |node| node[:id] || node[:"aria-label"] || node.text }).to eq([ "summary_article_#{article.id}", "コメント", "記事を開く" ])
       end

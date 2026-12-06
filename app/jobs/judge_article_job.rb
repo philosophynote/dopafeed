@@ -21,6 +21,8 @@ class JudgeArticleJob < ApplicationJob
 
   def perform(article)
     return unless Article.awaiting_judgment.exists?(article.id)
+    # 積んだ後に判定を切られたら、待っている枠を一番下の段で閉じる。閉じないと判定中のまま残る
+    return self.class.settle(article) unless Judgments::ArticleScorer.configured?
 
     result = Judgments::ArticleScorer.new(article).call
     self.class.record(article, result.scores.merge(result.to_h.except(:scores), judged_at: Time.current))

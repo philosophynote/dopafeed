@@ -16,4 +16,27 @@ RSpec.describe "Learning", type: :request do
     expect(page).to have_link("ホーム画面に追加", href: install_path)
     expect(page).to have_link("戻る", href: root_path)
   end
+
+  it "レア度の判定のスイッチは、オンなら押されていて、押すと切る値を送る" do
+    sign_in_as(create(:user))
+
+    get learning_path
+
+    switch = Capybara.string(response.body).find("button[role=switch]", text: "レア度の判定")
+    expect(switch["aria-checked"]).to eq("true")
+    form = switch.ancestor("form")
+    expect(form["action"]).to eq(judgment_setting_path)
+    expect(form).to have_field("enabled", type: :hidden, with: "false")
+  end
+
+  it "判定をオフにしていれば、スイッチは押されておらず、押すと入れる値を送る" do
+    sign_in_as(create(:user))
+    AppSetting.write!(judgments_enabled: false)
+
+    get learning_path
+
+    switch = Capybara.string(response.body).find("button[role=switch]", text: "レア度の判定")
+    expect(switch["aria-checked"]).to eq("false")
+    expect(switch.ancestor("form")).to have_field("enabled", type: :hidden, with: "true")
+  end
 end

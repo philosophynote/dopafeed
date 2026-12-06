@@ -73,6 +73,13 @@ RSpec.describe Claude::WeeklyCommenter do
       expect(body["thinking"]["type"]).to be_in(%w[disabled between_tools])
     end
 
+    it "カードの段は送らない（ひとことが採点の結果に触れないように）" do
+      described_class.new(report).call
+
+      expect(content).not_to include("rarity", "レア", "判定中")
+      expect(text_of(body["system"])).not_to include("rarity", "段")
+    end
+
     it "max_tokens は weekly_comment_max_tokens、鍵が無ければ summary_max_tokens" do
       described_class.new(report).call
 
