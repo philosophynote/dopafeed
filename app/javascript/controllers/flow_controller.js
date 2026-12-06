@@ -15,6 +15,9 @@ export default class extends Controller {
 
   connect() {
     this.kept = new Set()
+    this.savedEnabled = this.enabledValue
+    this.switchGeneration = 0
+    this.pendingSwitches = 0
     this.reset()
     // 払い・片付けのトーストは送信が終わってから描かれる。描かれる前に流しを送ると、DOM を見ただけでは置き換えてしまう
     const toast = document.getElementById("toast")
@@ -109,18 +112,36 @@ export default class extends Controller {
   }
 
   // 押した順に一つずつ覚えさせる。並べて送ると応答の順が入れ替わり、cookie が画面と食い違う。
-  // 覚えられなかった（通信切れ・トークン切れ・ログイン切れ）ときはスイッチを戻す。戻さないと、次に開いたときに黙って流れ始める
+  // 最後に押した分まで送り終えて覚えられなかったら、最後に覚えられた状態へ戻す。押した向きの反対へ戻すと、続けて押して両方とも落ちたときに cookie と食い違う。
+  // 覚えたら Turbo の写しを捨てる。写しには押す前のスイッチが残っていて、戻ったときにその状態で流し始める
   switchFlow(event) {
     event.preventDefault()
     const form = event.target
-    const requested = !this.enabledValue
     const body = new FormData(form)
+    const requested = !this.enabledValue
+    const generation = ++this.switchGeneration
+    this.pendingSwitches += 1
     this.applySwitch(requested)
     this.saving = (this.saving ?? Promise.resolve()).then(() =>
       fetch(form.action, { method: "POST", body, keepalive: true, headers: { "X-Requested-With": "XMLHttpRequest" } })
         .then((response) => response.ok && !response.redirected)
         .catch(() => false)
-        .then((saved) => { if (!saved && this.enabledValue === requested) this.applySwitch(!requested) }))
+        .then((saved) => {
+          this.pendingSwitches -= 1
+          if (saved) {
+            this.savedEnabled = requested
+            Turbo.cache.clear()
+          }
+          if (generation === this.switchGeneration && this.enabledValue !== this.savedEnabled) this.applySwitch(this.savedEnabled)
+        }))
+  }
+
+  // 覚え終える前に移ると、移った先の Main を古い cookie で描く。画面の読み込み（GET）だけを待たせ、送信は待たせない
+  awaitSwitch(event) {
+    if (this.pendingSwitches === 0 || event.detail.fetchOptions.method?.toUpperCase() !== "GET") return
+
+    event.preventDefault()
+    this.saving.then(() => event.detail.resume())
   }
 
   // 止めるときは、流れたのにまだ送っていない行を送り切る。薄いまま残して送らないと、消えたように見えて未読に残る

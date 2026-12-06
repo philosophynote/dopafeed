@@ -136,6 +136,67 @@ RSpec.describe "FlowSwitch", type: :system do
     expect(flow_off_cookie).to be_nil
   end
 
+  it "続けて押して 2 回とも覚えられなかったときは、最後に覚えられた状態（オン）に戻す" do
+    create_articles(20)
+    sign_in
+    wait_for_flow
+    page.execute_script(<<~JS)
+      window.fetch = () => new Promise((_, reject) => setTimeout(() => reject(new TypeError("offline")), 300))
+    JS
+
+    switch.click
+    switch.click
+    expect(page).to have_css("header button[role='switch'][aria-checked='true']")
+    page.evaluate_async_script("setTimeout(arguments[0], 900)")
+    expect(switch["aria-checked"]).to eq("true")
+    expect(page).to have_css("[data-flow-mode]")
+    expect(flow_off_cookie).to be_nil
+  end
+
+  it "覚え終える前にチップで移っても、移った先はオフで描かれる" do
+    zenn = create(:feed, title: "Zenn")
+    qiita = create(:feed, title: "Qiita")
+    create_articles(12, feed: zenn)
+    create(:article, feed: qiita, title: "Qiita 1", published_at: now)
+    sign_in
+    page.execute_script(<<~JS)
+      const original = window.fetch
+      window.fetch = (resource, ...rest) => String(resource).includes("flow_switch")
+        ? new Promise((resolve) => setTimeout(() => resolve(original(resource, ...rest)), 800))
+        : original(resource, ...rest)
+    JS
+
+    switch.click
+    find("nav.feed-filter").click_on("Zenn")
+    expect(page).to have_css("nav.feed-filter [aria-current='page']", text: "Zenn")
+    expect(switch["aria-checked"]).to eq("false")
+    expect(page).to have_no_css("[data-flow-mode]")
+  end
+
+  it "オンのときに開いた Main へ、オフにした後で戻っても、オフのまま流れない" do
+    zenn = create(:feed, title: "Zenn")
+    qiita = create(:feed, title: "Qiita")
+    create_articles(12, feed: zenn)
+    create(:article, feed: qiita, title: "Qiita 1", published_at: now)
+    sign_in
+    visit root_path(feed: zenn.id)
+    wait_for_flow
+    find("nav", text: "保存").click_on("保存")
+    expect(page).to have_current_path(saved_path)
+    find("nav", text: "フィード").click_on("フィード")
+    expect(page).to have_current_path(root_path)
+
+    switch.click
+    wait_for_cookie("1")
+    page.go_back
+    expect(page).to have_current_path(saved_path)
+    page.go_back
+    expect(page).to have_current_path(root_path(feed: zenn.id))
+    expect(page).to have_no_css("html[data-turbo-preview]")
+    expect(switch["aria-checked"]).to eq("false")
+    expect(page).to have_no_css("[data-flow-mode]")
+  end
+
   it "オフは端末に覚えられ、再読込・チップの切り替えでもオフのまま流れない" do
     zenn = create(:feed, title: "Zenn")
     qiita = create(:feed, title: "Qiita")
