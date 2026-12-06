@@ -29,6 +29,14 @@ RSpec.describe "Feeds", type: :request do
       expect(Feed.find_by!(url: url).import_past).to be(true)
     end
 
+    it "チェックを外したまま追加すると（隠しフィールドの 0）、過去の記事を取り込まない購読を作る" do
+      url = "https://fixtures.example.com/feed.xml"
+      stub_request(:get, url).to_return(body: file_fixture("feeds/rss2.xml").read)
+      post feeds_path, params: { feed: { url: url, import_past: "0" } }
+      expect(response).to have_http_status(:ok)
+      expect(Feed.find_by!(url: url).import_past).to be(false)
+    end
+
     it "追加に失敗して再表示しても、過去の記事も取り込むのチェックを残す" do
       url = "https://fixtures.example.com/feed.xml"
       stub_request(:get, url).to_return(status: 503)
