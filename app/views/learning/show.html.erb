@@ -23,7 +23,7 @@
   <%= button_to judgment_setting_path, method: :patch, params: { enabled: !judging }, form_class: "contents",
                 role: "switch", "aria-checked": judging.to_s,
                 class: "group flex h-14 w-full items-center justify-between px-4 text-left active:bg-orange-50" do %>
-    <span>レア度の判定<span class="block text-xs text-gray-400">オフの間は AI が記事を採点しない</span></span>
+    <span>レア度の判定<span class="block text-xs text-gray-400">オフの間は AI が採点せず、段も出さない</span></span>
     <span class="relative h-7 w-12 shrink-0 rounded-full bg-gray-300 transition-colors group-aria-checked:bg-orange-500" aria-hidden="true">
       <span class="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform group-aria-checked:translate-x-5"></span>
     </span>

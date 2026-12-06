@@ -94,6 +94,19 @@ RSpec.describe JudgeArticleJob, type: :job do
       expect(article.reading.reload.tier).to eq(Dopamine.base_rarity[:name])
     end
 
+    it "呼んでいる間に切られて頂点の段の判定が届いても、配る帯に段・コイン・効果音を入れない" do
+      article.reading.update!(tier: nil)
+      stream = Turbo::StreamsChannel.send(:stream_name_from, [ article.reading, :tier ])
+      jackpot = Dopamine.top_rarity[:name]
+
+      expect { described_class.record(article, scores_for(jackpot).merge(model: "jev-latest", judged_at: Time.current)) }.to have_broadcasted_to(stream).with { |html|
+        streams = Capybara.string(html.gsub(%r{</?template>}, ""))
+        expect(streams).to have_no_css("[data-tier], .coins, [data-sfx-cue-value]", visible: :all)
+        expect(streams).to have_no_text(ApplicationController.helpers.rarity_label(jackpot))
+      }
+      expect(article.reading.reload.tier).to eq(jackpot)
+    end
+
     it "オフにする前に積まれた分も呼ばず、待っている枠は一番下の段に決めて配る" do
       article.reading.update!(tier: nil)
       stream = Turbo::StreamsChannel.send(:stream_name_from, [ article.reading, :tier ])

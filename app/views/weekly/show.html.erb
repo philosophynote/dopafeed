@@ -51,7 +51,9 @@
       <dt class="font-semibold text-gray-600">カード</dt>
       <dd class="text-right">
         <span class="font-bold"><%= report.count %> 枚</span>
-        <span class="block text-xs text-gray-500"><%= rarity_breakdown(tiers) %></span>
+        <% if rarity_visible? %>
+          <span class="block text-xs text-gray-500"><%= rarity_breakdown(tiers) %></span>
+        <% end %>
       </dd>
     </div>
     <div class="flex items-baseline justify-between gap-2">

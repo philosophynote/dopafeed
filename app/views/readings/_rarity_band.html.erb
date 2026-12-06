@@ -2,13 +2,16 @@
     判定が届くまでは段のリールを回し続け、届いたら配られた帯（stop: true）がリールを止めて段の音を鳴らす。
     色は段が上がるほど目立たせる。現れた瞬間に光るのは一番下の段以外だけ（毎回光ると慣れる）。
     購読を外側の div に含めないと、枠が決まった後も購読が溜まる %>
+<% visible = rarity_visible? %>
 <% tier = reading.tier %>
 <% stop = tier && local_assigns[:stop] %>
 <% band = tier ? rarity_tone(tier, base: "bg-orange-50 text-orange-700") : "bg-gray-100 text-gray-600" %>
 <% band = "tier-glow #{band}" if rarity_cue(tier) %>
 <% duration = Dopamine.settings.dig(:cards, :reveal_duration_ms) %>
 <div id="<%= dom_id(reading, :rarity) %>">
+  <%# 判定を切っている間も frame は返す。前に開いた帯が取り直しに来たとき、frame が無いと Turbo が欠けた旨を出す %>
   <%= turbo_frame_tag dom_id(reading, :rarity_band) do %>
+  <% if visible %>
     <p class="inline-block rounded-full px-3 py-1 text-xs font-semibold <%= band %> <%= "reel-gold" if stop && reading.jackpot? %>"
        data-tier="<%= tier %>" data-state="<%= tier ? "ready" : "pending" %>"
        <%= tag.attributes(data: { controller: "fanfare", action: "turbo:before-cache@document->fanfare#skip" }, style: "--glow-delay: #{duration}ms") if stop %>>
@@ -31,7 +34,8 @@
     <%# 取り直しで替わるのは frame の中だけ。区切りへの差し替えを frame に入れて運び、文書に入った時に働かせる %>
     <%= render "readings/settled_divider", reading: reading if local_assigns[:catch_up] && tier && reading.completed? %>
   <% end %>
-  <% if tier.nil? %>
+  <% end %>
+  <% if visible && tier.nil? %>
     <div data-controller="pending-refresh" data-pending-refresh-url-value="<%= tier_reading_path(reading) %>"
          data-pending-refresh-frame-value="<%= dom_id(reading, :rarity_band) %>">
       <%= turbo_stream_from reading, :tier %>
