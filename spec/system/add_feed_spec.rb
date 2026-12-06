@@ -32,7 +32,7 @@ RSpec.describe "AddFeed", type: :system do
     expect(page).to have_css("dialog[open]")
     expect(viewport_width).to eq(390)
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true)
-    expect(page.evaluate_script("Array.from(document.querySelector('dialog').querySelectorAll('a, button, input:not([type=hidden])')).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 })")).to be(true)
+    expect(page.evaluate_script("Array.from(document.querySelector('dialog').querySelectorAll('a, button, input:not([type=hidden])')).map(e => e.type === 'checkbox' ? e.closest('label') : e).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 })")).to be(true)
     screenshot!("sheet")
     click_on "Zenn トレンド"
     expect(page).to have_text("Fixture Atom")
@@ -69,5 +69,41 @@ RSpec.describe "AddFeed", type: :system do
     screenshot!("discovered")
     click_on "閉じる"
     expect(page).to have_css("[data-feed]", text: "Fixture RSS")
+  end
+
+  it "過去の記事もすべて取り込むにチェックして追加すると、公開の古い記事も取り込まれる" do
+    url = "https://fixtures.example.com/feed.xml"
+    stub_request(:get, url).to_return(body: file_fixture("feeds/rss2.xml").read)
+    sign_in
+    visit feeds_path
+    click_on "フィードを追加"
+    within("dialog[open]") do
+      fill_in "フィードまたはサイトの URL", with: url
+      check "過去の記事もすべて取り込む"
+      expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true)
+      screenshot!("import_past_checked")
+      click_on "追加", exact: true
+      expect(page).to have_text("「Fixture RSS」を追加しました")
+    end
+    FetchFeedJob.perform_now(Feed.find_by!(url: url))
+    visit feeds_path
+    expect(page).to have_css("[data-feed]", text: "3件")
+  end
+
+  it "チェックを外したまま追加すると、公開から日数を過ぎた記事は取り込まれない" do
+    url = "https://fixtures.example.com/feed.xml"
+    stub_request(:get, url).to_return(body: file_fixture("feeds/rss2.xml").read)
+    sign_in
+    visit feeds_path
+    click_on "フィードを追加"
+    within("dialog[open]") do
+      fill_in "フィードまたはサイトの URL", with: url
+      expect(page).to have_unchecked_field("過去の記事もすべて取り込む")
+      click_on "追加", exact: true
+      expect(page).to have_text("「Fixture RSS」を追加しました")
+    end
+    FetchFeedJob.perform_now(Feed.find_by!(url: url))
+    visit feeds_path
+    expect(page).to have_css("[data-feed]", text: "1件")
   end
 end

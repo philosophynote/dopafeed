@@ -1,7 +1,7 @@
 class FeedRegistration
   Result = Data.define(:feed, :message)
 
-  def self.call(input)
+  def self.call(input, import_past: false)
     uri = URI(input.to_s.strip)
     uri.fragment = nil
     url = uri.to_s
@@ -13,7 +13,7 @@ class FeedRegistration
     existing = Feed.find_by(url: url)
     return Result.new(existing, "登録済み") if existing
 
-    feed = Feed.create!(url: url, title: discovered.title)
+    feed = Feed.create!(url: url, title: discovered.title, import_past: import_past)
     message = enqueue(feed) ? "記事を取得しています" : "記事の取得は後ほど再試行します"
     Result.new(feed, "「#{feed.title}」を追加しました。#{message}")
   rescue URI::Error

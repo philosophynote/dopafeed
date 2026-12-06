@@ -6,8 +6,10 @@ class FeedsController < ApplicationController
   end
 
   def create
-    @url = params.expect(feed: [ :url ])[:url]
-    @result = FeedRegistration.call(@url)
+    attributes = params.expect(feed: [ :url, :import_past ])
+    @url = attributes[:url]
+    @import_past = ActiveModel::Type::Boolean.new.cast(attributes[:import_past]) || false
+    @result = FeedRegistration.call(@url, import_past: @import_past)
     render :new, status: @result.feed ? :ok : :unprocessable_content
   end
 

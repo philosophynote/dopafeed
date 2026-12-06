@@ -13,6 +13,21 @@ RSpec.describe FeedRegistration do
     end
   end
 
+  it "過去の記事も取り込むと選べば、その選択を購読に残す（既定は残さない）" do
+    stub_request(:get, url).to_return(body: rss)
+    expect(described_class.call(url, import_past: true).feed).to have_attributes(import_past: true)
+    other = "https://fixtures.example.com/other.xml"
+    stub_request(:get, other).to_return(body: file_fixture("feeds/atom.xml").read)
+    expect(described_class.call(other).feed).to have_attributes(import_past: false)
+  end
+
+  it "登録済みの URL に過去の記事も取り込むと選んでも、購読の選択を変えない" do
+    existing = create(:feed, url: url)
+    expect(described_class.call(url, import_past: true).message).to eq("登録済み")
+    expect(existing.reload.import_past).to be(false)
+    expect(enqueued_jobs).to be_empty
+  end
+
   it "登録済みなら取りに行かず、取得を重ねて予約しない" do
     existing = create(:feed, url: url)
     expect(described_class.call(url).feed).to eq(existing)
