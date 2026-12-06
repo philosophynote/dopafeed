@@ -1,9 +1,17 @@
-<div data-controller="flow milestone" data-flow-submit-timeout-seconds-value="<%= Dopamine.settings.dig(:swipe, :submit_timeout_seconds) %>" data-milestone-small-every-value="<%= Dopamine.settings.dig(:milestones, :small_every).to_i %>" data-milestone-large-every-value="<%= Dopamine.settings.dig(:milestones, :large_every).to_i %>" data-action="turbo:before-cache@document->flow#reset pageshow@window->flow#reset turbo:submit-start@document->flow#noteSubmit turbo:submit-end@document->flow#noteSubmitEnd click->flow#noteTap scrollend@window->flow#settled keydown@window->flow#noteKeyboard pointerdown@window->flow#notePointer touchstart@window->flow#notePointer:passive wheel@window->flow#notePointer:passive swipe:processed->milestone#swiped swipe:process-failed->milestone#swipeFailed flow:flowed->milestone#flowed turbo:submit-end@document->milestone#submitted turbo:before-cache@document->milestone#reset pageshow@window->milestone#reset">
+<div data-controller="flow milestone" data-flow-submit-timeout-seconds-value="<%= Dopamine.settings.dig(:swipe, :submit_timeout_seconds) %>" data-flow-enabled-value="<%= @flow_enabled %>" data-milestone-small-every-value="<%= Dopamine.settings.dig(:milestones, :small_every).to_i %>" data-milestone-large-every-value="<%= Dopamine.settings.dig(:milestones, :large_every).to_i %>" data-action="turbo:before-cache@document->flow#reset pageshow@window->flow#reset turbo:submit-start@document->flow#noteSubmit turbo:submit-end@document->flow#noteSubmitEnd click->flow#noteTap scrollend@window->flow#settled keydown@window->flow#noteKeyboard pointerdown@window->flow#notePointer touchstart@window->flow#notePointer:passive wheel@window->flow#notePointer:passive swipe:processed->milestone#swiped swipe:process-failed->milestone#swipeFailed flow:flowed->milestone#flowed turbo:submit-end@document->milestone#submitted turbo:before-cache@document->milestone#reset pageshow@window->milestone#reset">
 <header class="flex items-center justify-between gap-2">
   <h1 class="text-2xl font-black tracking-tight">
     <span class="text-orange-500">Dopa</span>Feed
   </h1>
   <div class="ml-auto flex shrink-0 items-center">
+    <%= button_to flow_switch_path, method: :patch, params: { enabled: @flow_enabled ? "0" : "1" }, form: { data: { action: "submit->flow#switchFlow" } },
+          class: "group flex h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold text-gray-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-orange-500",
+          role: "switch", "aria-checked": @flow_enabled.to_s, data: { flow_target: "switch" } do %>
+      自動削除
+      <span class="relative h-5 w-9 rounded-full bg-gray-300 transition-colors group-aria-checked:bg-orange-500 motion-reduce:transition-none" aria-hidden="true">
+        <span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform group-aria-checked:translate-x-4 motion-reduce:transition-none"></span>
+      </span>
+    <% end %>
     <%= link_to new_feed_path(from: "main"), class: "flex h-11 w-11 items-center justify-center rounded-full text-orange-600 hover:bg-white", title: "フィードを追加", data: { turbo_frame: "turbo_add_feed" } do %>
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
       <span class="sr-only">フィードを追加</span>
@@ -51,7 +59,7 @@
         <%= "#{@current_feed.title} の" if @current_feed %>残り <span data-sweep-target="count"><%= @articles.size %></span> 件を片付ける
       </button>
     <% end %>
-    <%# 最後の行まで画面の上へ流し切れるよう、読むモードの間だけ一画面ぶんの余白を足す %>
+    <%# 最後の行まで画面の上へ流し切れるよう、流している間だけ一画面ぶんの余白を足す %>
     <%# 余白は一覧の末尾を越えないと画面に入らないので、ここに置くボタンは末尾まで来たときだけ見える %>
     <div class="flow-spacer">
       <%# 余白の底までスクロールしても見えるよう、余白の上に貼りつける %>

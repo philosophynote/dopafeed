@@ -11,6 +11,7 @@ class MainController < ApplicationController
     @next_feed = (@filter_feeds - [ @current_feed ]).first if @current_feed
     articles = Article.unread.newest_first.includes(:feed)
     @articles = (@filtering ? articles.where(feed: @current_feed) : articles).load
+    @flow_enabled = cookies[:flow_off] != "1"
     load_today_status
   end
 end

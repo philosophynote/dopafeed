@@ -8,10 +8,10 @@ const SCROLLEND_SUPPORTED = "onscrollend" in window
 
 // 流れた行は DOM から抜かずに薄くして残す。iOS 27 より前の Safari は overflow-anchor を持たず、画面の上の行を抜くと見ている行が跳ねる。
 // 行ごとには送らない。速く払い上げる間に送信が列に積み上がる。
-// 読むモードでは開くたび・戻るたびに流し始めるが、見張りは空から始めるので、開いただけ・戻っただけでは消えない
+// 自動削除がオンなら開くたび・戻るたびに流し始めるが、見張りは空から始めるので、開いただけ・戻っただけでは消えない
 export default class extends Controller {
-  static targets = ["list", "form", "restoreForm", "restoreTemplate", "result"]
-  static values = { submitTimeoutSeconds: Number }
+  static targets = ["list", "form", "restoreForm", "restoreTemplate", "result", "switch"]
+  static values = { submitTimeoutSeconds: Number, enabled: { type: Boolean, default: true } }
 
   connect() {
     this.kept = new Set()
@@ -80,17 +80,20 @@ export default class extends Controller {
   // 写しを仮に見せている間は流さない。流しの送信を Turbo が始めると、本物を取りにいく画面移動を止め、古い写しのまま残る。
   // 本物が描かれたら繋がり直すので、そこで始まる
   start() {
-    if (!this.hasListTarget || document.documentElement.hasAttribute("data-turbo-preview")) return
+    if (!this.enabledValue || !this.hasListTarget || document.documentElement.hasAttribute("data-turbo-preview")) return
 
     this.flowing = true
     this.element.setAttribute("data-flow-mode", "")
-    this.watch()
+    // 「次は」で移る途中は見張らない（next が止めた見張りは、移れなかったときに stay が始め直す）
+    if (!this.leavingTo) this.watch()
   }
 
   // 入る前に上へ流れていた行は、一度画面に入るまで消さない（見てもいない行を消さない）
   watch() {
     if (!this.hasListTarget) return
 
+    // 見張りを二重に持つと、片方を止めても残りが流し続ける
+    this.stopWatching()
     this.seen = new WeakSet()
     this.intersections = new IntersectionObserver((entries) => {
       entries.forEach((entry) => this.observed(entry))
@@ -103,6 +106,34 @@ export default class extends Controller {
       removedNodes.forEach((node) => { if (node instanceof HTMLLIElement) this.intersections.unobserve(node) })
     }))
     this.additions.observe(this.listTarget, { childList: true })
+  }
+
+  // 押した順に一つずつ覚えさせる。並べて送ると応答の順が入れ替わり、cookie が画面と食い違う。
+  // 覚えられなかった（通信切れ・トークン切れ・ログイン切れ）ときはスイッチを戻す。戻さないと、次に開いたときに黙って流れ始める
+  switchFlow(event) {
+    event.preventDefault()
+    const form = event.target
+    const requested = !this.enabledValue
+    const body = new FormData(form)
+    this.applySwitch(requested)
+    this.saving = (this.saving ?? Promise.resolve()).then(() =>
+      fetch(form.action, { method: "POST", body, keepalive: true, headers: { "X-Requested-With": "XMLHttpRequest" } })
+        .then((response) => response.ok && !response.redirected)
+        .catch(() => false)
+        .then((saved) => { if (!saved && this.enabledValue === requested) this.applySwitch(!requested) }))
+  }
+
+  // 止めるときは、流れたのにまだ送っていない行を送り切る。薄いまま残して送らないと、消えたように見えて未読に残る
+  applySwitch(enabled) {
+    this.enabledValue = enabled
+    this.switchTarget.form.elements.namedItem("enabled").value = enabled ? "0" : "1"
+    this.switchTarget.setAttribute("aria-checked", String(enabled))
+    if (enabled) return this.start()
+
+    this.flowing = false
+    this.element.removeAttribute("data-flow-mode")
+    this.stopWatching()
+    this.seal()
   }
 
   stopWatching() {
