@@ -18,8 +18,6 @@ RSpec.describe "レア度の判定のスイッチ", type: :system do
 
     visit learning_path
     expect(judgment_switch["aria-checked"]).to eq("false")
-    # つまみは transition で動くので、動き終えてから撮る
-    sleep 0.4
     screenshot!("off")
 
     judgment_switch.click

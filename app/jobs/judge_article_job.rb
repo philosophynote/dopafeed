@@ -16,12 +16,14 @@ class JudgeArticleJob < ApplicationJob
   limits_concurrency key: ->(article) { article.id }
 
   def self.enqueue_if_awaiting(article)
-    perform_later(article) if Judgments::ArticleScorer.configured? && Article.awaiting_judgment.exists?(article.id)
+    return unless Article.awaiting_judgment.exists?(article.id)
+
+    # 判定中の枠は判定が届くまで閉じないので、積めないときにここで閉じないと判定中のまま残る
+    Judgments::ArticleScorer.configured? ? perform_later(article) : settle(article)
   end
 
   def perform(article)
     return unless Article.awaiting_judgment.exists?(article.id)
-    # 積んだ後に判定を切られたら、待っている枠を一番下の段で閉じる。閉じないと判定中のまま残る
     return self.class.settle(article) unless Judgments::ArticleScorer.configured?
 
     result = Judgments::ArticleScorer.new(article).call

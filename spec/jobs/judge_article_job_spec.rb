@@ -85,6 +85,15 @@ RSpec.describe JudgeArticleJob, type: :job do
       expect { described_class.enqueue_if_awaiting(article) }.not_to have_enqueued_job(described_class)
     end
 
+    it "オフの間に本文の取り込みが済んで判定待ちになった記事は、積まずに待っている枠を一番下の段に決めて配る" do
+      article.reading.update!(tier: nil)
+      stream = Turbo::StreamsChannel.send(:stream_name_from, [ article.reading, :tier ])
+
+      expect { described_class.enqueue_if_awaiting(article) }.to have_broadcasted_to(stream)
+
+      expect(article.reading.reload.tier).to eq(Dopamine.base_rarity[:name])
+    end
+
     it "オフにする前に積まれた分も呼ばず、待っている枠は一番下の段に決めて配る" do
       article.reading.update!(tier: nil)
       stream = Turbo::StreamsChannel.send(:stream_name_from, [ article.reading, :tier ])
