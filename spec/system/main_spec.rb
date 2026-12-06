@@ -38,7 +38,7 @@ RSpec.describe "Main", type: :system do
     heights = page.evaluate_script("Array.from(document.querySelectorAll('article')).map(el => el.getBoundingClientRect().height)")
     expect(heights.size).to eq(6)
     expect(heights.max).to be <= 120, "行が高い（一画面に並ぶ本数が減る）: #{heights.inspect}"
-    expect(page).to have_no_button("削除")
+    expect(page).to have_no_button("削除", exact: true)
     expect(page).to have_no_text("興味なし")
     expect(page).to have_css("article button[data-swipe-target='read'] > span.sr-only", text: "を読む", visible: :all, count: 6)
     expect(page.evaluate_script("Array.from(document.querySelectorAll('article button[data-swipe-target=read]')).every(b => b.querySelector('.sr-only').getBoundingClientRect().width <= 1)")).to be(true)

@@ -27,6 +27,7 @@ Rails.application.routes.draw do
   resources :cards, only: :show
   resource :weekly, only: :show, controller: :weekly
   resource :sweep, only: %i[create destroy]
+  resource :flow_switch, only: :update
   resources :articles, only: [] do
     resource :reading, only: :create
     get :read, on: :member

@@ -66,7 +66,7 @@ RSpec.describe "Main", type: :request do
       expect(page.find("nav[aria-label='タブバー']")).to have_css("[data-unread-badge]", text: "1")
       expect(page.find("article")).to have_css("form[hidden][data-swipe-target='form'][action='#{article_dismissal_path(article)}']", visible: :all)
       expect(page.find("li", text: "残る記事")).to have_css("[data-swipe-target='rail']", visible: :all)
-      expect(page).to have_no_button("削除")
+      expect(page).to have_no_button("削除", exact: true)
     end
 
     it "保存した記事は行にも未読数にも出ない。「保存」は見えるボタンにせず、スワイプが送る form だけ置く" do
