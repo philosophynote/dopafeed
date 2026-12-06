@@ -1,7 +1,7 @@
 <%# 判定中のまま区切った後に届いた判定は、この箱を的に差し替える。図が無いときも箱は置く %>
 <% judgment = reading.article.judgment %>
 <div id="<%= dom_id(reading, :radar) %>">
-  <% if reading.tier && judgment&.judged? %>
+  <% if rarity_visible? && reading.tier && judgment&.judged? %>
     <figure class="mx-auto mt-3 max-w-xs rounded-xl bg-white p-3 text-gray-900" data-radar>
       <%= render "judgments/radar_chart", judgment: judgment, palette: :plain %>
       <figcaption class="mt-1 text-center text-sm font-semibold text-gray-700"><%= radar_caption(reading) %></figcaption>

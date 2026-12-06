@@ -16,6 +16,15 @@ module ReadingsHelper
     name ? "#{rarity_label(name)}カード" : "カード"
   end
 
+  # 判定を切っている間は、既に付いた段も出さない。段は採点の結果そのものなので、付いた分だけ見せても採点を見せることになる
+  def rarity_visible?
+    AppSetting.judgments_enabled?
+  end
+
+  def visible_tier(name)
+    rarity_visible? ? name : Dopamine.base_rarity[:name]
+  end
+
   def base_rarity?(name)
     name == Dopamine.base_rarity[:name]
   end

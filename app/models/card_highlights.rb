@@ -50,8 +50,9 @@ class CardHighlights
     record >= floor && combo == record + 1
   end
 
+  # 判定を切っている間は段を見せないので、頂点の段の見せ場も出さない
   def jackpot?
-    @reading.jackpot?
+    @reading.jackpot? && AppSetting.judgments_enabled?
   end
 
   def comeback?

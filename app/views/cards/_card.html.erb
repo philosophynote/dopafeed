@@ -8,12 +8,13 @@
     枠（li）は回る箱で、切り抜き（overflow）は面に持たせる。箱で切り抜くと 3D が平らに潰れて裏面が出ない。
     id: 同じカードを 1 つの文書に 2 度描くとき（全画面の開封）は nil で外す %>
 <% article = card.article %>
+<% tier = visible_tier(card.tier) %>
 <% reveal_order = local_assigns[:reveal_order] %>
 <% style = "--reveal-duration: #{Dopamine.settings.dig(:cards, :reveal_duration_ms)}ms; --reveal-stagger: #{Dopamine.settings.dig(:cards, :reveal_stagger_ms).to_i}ms; --i: #{Integer(reveal_order)}" if reveal_order %>
 <% face = local_assigns.fetch(:link, true) ? :a : :div %>
 <% back = local_assigns[:back] %>
-<li class="relative aspect-[3/4] rounded-xl border-2 <%= rarity_frame(card.tier) %> <%= "card-reveal" if reveal_order %>"
-    data-tier="<%= card.tier %>" <%= tag.attributes(id: local_assigns.fetch(:id, dom_id(card, :card)), style: style) %>>
+<li class="relative aspect-[3/4] rounded-xl border-2 <%= rarity_frame(tier) %> <%= "card-reveal" if reveal_order %>"
+    data-tier="<%= tier %>" <%= tag.attributes(id: local_assigns.fetch(:id, dom_id(card, :card)), style: style) %>>
   <div class="card-face absolute inset-0 overflow-hidden rounded-[0.625rem] <%= feed_tone(article.feed) %>">
     <% if article.image_url.present? %>
       <figure class="absolute inset-0" data-controller="image-fallback">
@@ -24,10 +25,10 @@
     <%= content_tag face, href: ((back ? card_path(card) : article.url) if face == :a), target: ("_blank" if face == :a && !back), rel: ("noopener noreferrer" if face == :a && !back), draggable: "false",
                     class: "absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 text-white [-webkit-tap-highlight-color:transparent] active:bg-black/20" do %>
       <%# 希少度は読み上げでは「レアカード、」と先に言い、見える方のラベルは重ねて読ませない %>
-      <% unless base_rarity?(card.tier) %>
-        <% label = card.tier ? rarity_label(card.tier) : "判定中" %>
-        <span class="sr-only"><%= card.tier ? card_name(card.tier) : label %>、</span>
-        <span class="absolute left-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold <%= rarity_tone(card.tier, base: "bg-gray-200 text-gray-700") %>" data-rarity-label aria-hidden="true"><%= label %></span>
+      <% unless base_rarity?(tier) %>
+        <% label = tier ? rarity_label(tier) : "判定中" %>
+        <span class="sr-only"><%= tier ? card_name(tier) : label %>、</span>
+        <span class="absolute left-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold <%= rarity_tone(tier, base: "bg-gray-200 text-gray-700") %>" data-rarity-label aria-hidden="true"><%= label %></span>
       <% end %>
       <h3 class="line-clamp-3 break-words text-xs font-bold leading-snug"><%= article.title %></h3>
       <p class="mt-0.5 truncate text-[10px] text-white/80"><%= article.feed.title %></p>

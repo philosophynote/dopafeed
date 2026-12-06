@@ -1,13 +1,14 @@
 <% completed = reading.completed? %>
 <% reveal = local_assigns.fetch(:reveal, false) %>
 <% fullscreen = local_assigns.fetch(:fullscreen, reveal) %>
-<% tone = completed ? rarity_tone(reading.tier, base: "bg-orange-500 text-white") : "bg-gray-200 text-gray-700" %>
-<% gold_reveal = fullscreen && completed && reading.jackpot? %>
+<% tier = visible_tier(reading.tier) %>
+<% tone = completed ? rarity_tone(tier, base: "bg-orange-500 text-white") : "bg-gray-200 text-gray-700" %>
+<% gold_reveal = fullscreen && completed && rarity_visible? && reading.jackpot? %>
 <%# 何が起きたかを見せるのは判定した直後だけ。描き直し（再読込・履歴）では数えない %>
 <% highlights = CardHighlights.new(reading) if reveal && completed %>
 <%# 全画面の開封が出るときはそちらのファンファーレだけにする（重ねると濁る） %>
 <% cue = (highlights ? highlight_cue(highlights) : "puff") if reveal && !gold_reveal %>
-<section id="<%= dom_id(reading, :result) %>" class="rounded-2xl p-4 text-center <%= tone %>" aria-label="判定" data-tier="<%= reading.tier %>" data-completed="<%= completed %>">
+<section id="<%= dom_id(reading, :result) %>" class="rounded-2xl p-4 text-center <%= tone %>" aria-label="判定" data-tier="<%= tier %>" data-completed="<%= completed %>">
   <%= sfx_cue(cue, level: highlights&.combo) %>
   <%= render "readings/highlight_banner", highlights: highlights if highlights&.lead %>
   <% if completed %>
