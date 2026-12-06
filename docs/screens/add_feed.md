@@ -1,4 +1,4 @@
-# AddFeed（Unit 16b、#77。自動検出は 16c、#81）
+# AddFeed（Unit 16b、#77。自動検出は 16c、#81。過去の記事も取り込む選択は 58、#252）
 
 ## 目的
 購読の入口。フィードまたはサイトの URL、おすすめから追加する。登録は ADR 0015、自動検出は ADR 0017。
@@ -9,6 +9,7 @@
 3. 「おすすめ」6 件（固定）: Zenn トレンド zenn.dev/feed / Qiita 人気記事 qiita.com/popular-items/feed / はてブ テクノロジー b.hatena.ne.jp/hotentry/it.rss / Hacker News hnrss.org/frontpage / Publickey publickey1.jp/atom.xml / Swift.org Blog swift.org/atom.xml
 4. 結果「『タイトル』を追加しました。記事を取得しています」。予約失敗なら「記事の取得は後ほど再試行します」。取り込み前の件数は表示しない
 5. 注記「サイトの URL を入れても OK。ページ内の RSS/Atom リンクや /feed などの定番パスを自動で探します」
+6. チェック「過去の記事もすべて取り込む」（既定オフ。URL 欄と「追加」の間、label ごと押せて 44px 以上）と注記「フィードに載っている分だけ取り込みます。取り込んだ記事も、読まなければ取り込みから n 日で自動削除されます」（n は `retention.unread_days`。鍵が無ければ後ろの一文を出さない）。おすすめには効かない（ADR 0046）
 
 ## 遷移
 - Main の「+」/ Feeds の「+」→ AddFeed（Turbo Frame のシート）
@@ -23,10 +24,14 @@
 - Given 取得に失敗する URL When 追加 Then Feed は作らず、エラーを表示
 - Given 初回取得の予約が失敗 When 登録 Then Feed は残り、再試行を案内
 - Given エラー When 再表示 Then 入力が残る。送信中は入力とおすすめからの追加を重ねて送れない
+- Given チェック無し When 追加 Then 初回の取得は公開から `retention.unread_days` 日より前の項目を取り込まない（ADR 0037）
+- Given チェック「過去の記事もすべて取り込む」 When 追加 Then 購読に選択を残し（`feeds.import_past`）、初回の取得でもフィードに載っている項目を日付で弾かない。初回の取得が失敗して次の定期取得で取り直しても同じ。自動で消した目印のある項目は入らない
+- Given チェック付きでエラー When 再表示 Then チェックも残る
+- Given 登録済みの URL When チェック付きで追加 Then 「登録済み」とだけ出し、選択も変えず取り込み直さない
 - Given Main / Feeds When 開閉 Then 開いた側に戻り、追加結果が反映される。390×844 で横スクロールなし、操作領域は 44px 以上
 
 ## 使う設定の鍵
-dopamine.yml: `fetch.timeout_seconds`、`fetch.max_body_megabytes`（既存値を利用）
+dopamine.yml: `fetch.timeout_seconds`、`fetch.max_body_megabytes`、`retention.unread_days`（注記の日数。既存値を利用）
 personas.yml: なし
 
 ## 外部 API

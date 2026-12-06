@@ -13,6 +13,11 @@
       <%= form_with url: feeds_path(from: params[:from]), scope: :feed, class: "mt-4 space-y-3" do |form| %>
         <%= form.label :url, "フィードまたはサイトの URL", class: "block text-sm font-semibold" %>
         <%= form.url_field :url, value: @url, required: true, placeholder: "https://zenn.dev/feed", class: "min-h-11 w-full rounded-xl border border-gray-300 px-3 text-base", autofocus: true %>
+        <label class="flex min-h-11 items-center gap-3 text-sm">
+          <%= form.check_box :import_past, checked: @import_past, class: "size-5 accent-orange-500" %>
+          過去の記事もすべて取り込む
+        </label>
+        <p class="text-xs text-gray-500">フィードに載っている分だけ取り込みます。<% if (days = Dopamine.settings.dig(:retention, :unread_days)) %>取り込んだ記事も、読まなければ取り込みから<%= days %>日で自動削除されます。<% end %></p>
         <%= form.submit "追加", class: "min-h-11 w-full rounded-xl bg-orange-500 px-4 font-bold text-white disabled:opacity-50", data: { turbo_submits_with: "確認中…" } %>
       <% end %>
       <h2 class="mt-5 font-bold">おすすめ</h2>

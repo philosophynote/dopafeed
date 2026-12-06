@@ -68,9 +68,10 @@ class FeedFetcher
   # 以後の取得では弾かない。トレンドのフィードは公開から日が経った記事も新しく載せる。
   # 初回を取得時刻で見ないのは、失敗した取得でも時刻が付き、全部弾いて 0 件だった後も過去記事が入るため。
   # 鍵が無ければ弾かない。書き漏れで記事が入らなくなると、気づくまで何も届かない。
+  # 過去も取り込むと選んだかは Job の引数でなく購読に持つ。登録直後の取得が失敗すると、次の定期取得がまた初回になる。
   def stale_before
     days = Dopamine.settings.dig(:retention, :unread_days)
-    return if days.nil? || feed.articles.exists? || feed.purged_articles.exists?
+    return if days.nil? || feed.import_past? || feed.articles.exists? || feed.purged_articles.exists?
 
     Time.current - days.days
   end

@@ -21,6 +21,36 @@ RSpec.describe "Feeds", type: :request do
     around { |example| travel_to(Time.zone.local(2026, 11, 7, 12)) { example.run } }
     before { sign_in_as(create(:user)) }
 
+    it "過去の記事も取り込むにチェックして追加すると、その選択で購読を作る" do
+      url = "https://fixtures.example.com/feed.xml"
+      stub_request(:get, url).to_return(body: file_fixture("feeds/rss2.xml").read)
+      post feeds_path, params: { feed: { url: url, import_past: "1" } }
+      expect(response).to have_http_status(:ok)
+      expect(Feed.find_by!(url: url).import_past).to be(true)
+    end
+
+    it "追加に失敗して再表示しても、過去の記事も取り込むのチェックを残す" do
+      url = "https://fixtures.example.com/feed.xml"
+      stub_request(:get, url).to_return(status: 503)
+      post feeds_path, params: { feed: { url: url, import_past: "1" } }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(Capybara.string(response.body)).to have_checked_field("過去の記事もすべて取り込む")
+    end
+
+    it "シートは過去の記事も取り込むのチェックを外して出し、取り込みの範囲と自動削除の日数を添える" do
+      get new_feed_path
+      page = Capybara.string(response.body)
+      expect(page).to have_unchecked_field("過去の記事もすべて取り込む")
+      expect(page).to have_text("フィードに載っている分だけ")
+      expect(page).to have_text("読まなければ取り込みから#{Dopamine.settings.dig(:retention, :unread_days)}日で自動削除")
+    end
+
+    it "未読の日数の鍵が無ければ、自動削除の一文を出さない" do
+      allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.except(:retention))
+      get new_feed_path
+      expect(Capybara.string(response.body)).to have_no_text("自動削除")
+    end
+
     it "シートの戻り先として任意の URL を使わない" do
       get new_feed_path(from: "https://example.com/")
       expect(Capybara.string(response.body)).to have_link("閉じる", href: feeds_path)

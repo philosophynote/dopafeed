@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_06_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_150000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -121,6 +121,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_060000) do
     t.string "last_error"
     t.string "etag"
     t.string "last_modified"
+    t.boolean "import_past", default: false, null: false
     t.index ["url"], name: "index_feeds_on_url", unique: true
   end
 

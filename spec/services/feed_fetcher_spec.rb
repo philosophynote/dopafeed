@@ -187,6 +187,33 @@ RSpec.describe FeedFetcher do
     end
   end
 
+  describe "追加時に過去の記事も取り込むと選んだフィードの初回の取得" do
+    let(:feed) { create(:feed, url: "https://fixtures.example.com/rss/feed.xml", import_past: true) }
+
+    it "公開から retention.unread_days を過ぎた item も記事にし、stale の目印を残さない" do
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute, "fresh" => 1.hour.ago))
+      result = nil
+      expect { result = described_class.new(feed).call }.to have_enqueued_job(FetchArticleContentJob).exactly(2).times
+      expect(feed.articles.pluck(:guid)).to contain_exactly("old", "fresh")
+      expect(result.created).to eq(2)
+      expect(PurgedArticle.count).to eq(0)
+    end
+
+    it "前の取得が失敗して取得時刻だけ残っていても、過去の item を弾かない" do
+      feed.update!(last_fetched_at: 1.hour.ago, last_error: "サーバーエラー (HTTP 503)")
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to eq([ "old" ])
+    end
+
+    it "自動で消した目印のある item は記事に戻さない" do
+      create(:purged_article, feed: feed, guid: "old", url: "https://fixtures.example.com/dated/old", reason: "unread")
+      stub_feed(body: rss_with("old" => days.days.ago - 1.minute, "fresh" => 1.hour.ago))
+      described_class.new(feed).call
+      expect(feed.articles.pluck(:guid)).to eq([ "fresh" ])
+    end
+  end
+
   describe "自動で消した記事がまだフィードに載っているとき" do
     before { stub_feed }
 
