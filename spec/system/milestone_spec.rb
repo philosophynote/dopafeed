@@ -1,7 +1,7 @@
 RSpec.describe "Milestones in read mode", type: :system do
   let(:now) { Time.current }
-  let(:small) { Dopamine.settings.dig(:delete_mode, :combo_small_every) }
-  let(:large) { Dopamine.settings.dig(:delete_mode, :combo_large_every) }
+  let(:small) { Dopamine.settings.dig(:milestones, :small_every) }
+  let(:large) { Dopamine.settings.dig(:milestones, :large_every) }
 
   before do
     12.times { |i| create(:article, title: "記事#{format("%02d", i + 1)}", published_at: now - (i + 1).hours) }
@@ -22,7 +22,7 @@ RSpec.describe "Milestones in read mode", type: :system do
   def title(n) = format("記事%02d", n)
 
   def with_milestones(small:, large:)
-    settings = Dopamine.settings.deep_merge(delete_mode: { combo_small_every: small, combo_large_every: large })
+    settings = Dopamine.settings.deep_merge(milestones: { small_every: small, large_every: large })
     allow(Dopamine).to receive(:settings).and_return(settings)
   end
 
@@ -241,7 +241,7 @@ RSpec.describe "Milestones in read mode", type: :system do
   end
 
   it "待ちの上限を越えて失敗に見えた払いも、後から成功が届けば数え直す。押していない瞬間なので演出は出さない" do
-    settings = Dopamine.settings.deep_merge(delete_mode: { combo_small_every: 1, combo_large_every: 0 }, swipe: { submit_timeout_seconds: 1 })
+    settings = Dopamine.settings.deep_merge(milestones: { small_every: 1, large_every: 0 }, swipe: { submit_timeout_seconds: 1 })
     allow(Dopamine).to receive(:settings).and_return(settings)
     sign_in
     page.execute_script(<<~JS)
@@ -314,9 +314,9 @@ RSpec.describe "Milestones in read mode", type: :system do
     page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [])
   end
 
-  it "yml に節目の鍵が無ければ Good! と Great! は出ないが、保存の Fantastic! は出る" do
+  it "yml に milestones の鍵が無ければ Good! と Great! は出ないが、保存の Fantastic! は出る" do
     settings = Dopamine.settings.deep_dup
-    settings.delete(:delete_mode)
+    settings.delete(:milestones)
     allow(Dopamine).to receive(:settings).and_return(settings)
     sign_in
 
