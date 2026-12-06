@@ -9,6 +9,7 @@ Rails.application.routes.draw do
   root "main#show"
   resources :feeds, only: %i[index new create edit update destroy]
   resource :learning, only: :show, controller: :learning
+  resource :judgment_setting, only: :update
   resources :personas, only: %i[index new create edit update] do
     resource :enablement, only: :update, module: :personas
   end

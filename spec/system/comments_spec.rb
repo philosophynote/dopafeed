@@ -31,7 +31,7 @@ RSpec.describe "Comments", type: :system do
     expand("口を出される記事")
     box = find("section[aria-label='コメント']")
     expect(box).to have_text("? ? ?")
-    expect(box).to have_text("人物は AI による架空のキャラクターです。本人の発言ではありません")
+    expect(box).to have_text("AI による解説です。内容は確かめてからお使いください")
     screenshot!("closed")
 
     box.click_button("コメントを見る")

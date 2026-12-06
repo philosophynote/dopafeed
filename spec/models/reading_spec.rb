@@ -109,6 +109,12 @@ RSpec.describe Reading, type: :model do
         expect(Reading.open!(judged, at: at).tier).to eq(rare)
         expect(Reading.open!(failed, at: at).tier).to eq(Dopamine.base_rarity[:name])
       end
+
+      it "設定画面で判定をオフにしていれば、判定中を挟まず一番下の段で作る" do
+        AppSetting.write!(judgments_enabled: false)
+
+        expect(Reading.open!(create(:article), at: at).tier).to eq(Dopamine.base_rarity[:name])
+      end
     end
 
     it "判定を積めない環境（設定か API キーが無い）では、待っても届かないので一番下の段で作る" do

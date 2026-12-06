@@ -14,7 +14,7 @@ module Judgments
     Result = Data.define(:scores, :model, :input_tokens, :cost)
 
     def self.configured?
-      Dopamine.settings[:judgment].present? && ENV["TYPESAFE_API_KEY"].present?
+      Dopamine.settings[:judgment].present? && ENV["TYPESAFE_API_KEY"].present? && AppSetting.judgments_enabled?
     end
 
     def initialize(article, budget: Claude::Budget.new)

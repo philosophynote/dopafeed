@@ -10,7 +10,7 @@ module Comments
 
     PURPOSE = "comments".freeze
     TRANSIENT_STATUSES = [ 408, 429 ].freeze
-    # 思考の間は 1 文字も流れてこず、感想の口調は思考なしでも保てるので、思考させない。
+    # 思考の間は 1 文字も流れてこず、役割の口調は思考なしでも保てるので、思考させない。
     THINKING_EFFORT = :none
     PROMPTS = Rails.root.join("app/services/comments/prompts")
 

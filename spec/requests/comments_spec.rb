@@ -48,7 +48,7 @@ RSpec.describe "Comments", type: :request do
       expect(page).to have_text("この記事に、誰が口を出すか")
       expect(page).to have_text("#{Persona.enabled.count} 人の中から 3 人がランダムに現れます")
       expect(page).to have_button("コメントを見る")
-      expect(page).to have_text("人物は AI による架空のキャラクターです。本人の発言ではありません")
+      expect(page).to have_text("AI による解説です。内容は確かめてからお使いください")
     end
 
     it "押すと有効な人から 3 人を選んで書いている途中の行を作り、1 人 1 本ずつ Job を積み、3 人のカードと購読を返す" do
@@ -451,7 +451,7 @@ RSpec.describe "Comments", type: :request do
       expect(card).to have_text("AI")
       expect(card).to have_text("#{persona.name}のひとこと")
       expect(page).to have_button("別の 3 人を見る")
-      expect(page).to have_text("人物は AI による架空のキャラクターです")
+      expect(page).to have_text("AI による解説です")
     end
 
     it "全員そろった記事の「別の 2 人を見る」は直前の 2 人を除いた残りから選ぶ（API は呼ばない）" do

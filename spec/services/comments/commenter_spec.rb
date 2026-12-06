@@ -73,6 +73,14 @@ RSpec.describe Comments::Commenter do
       Persona.where.not(id: persona.id).find_each { |other| expect(instructions).not_to include(other.system_prompt.strip) }
     end
 
+    it "共通の決まりは役割の観点で読者に語りかける形で、記事や著者を評価しないことを含み、字数は人物ごとの指示に任せる" do
+      described_class.new(article, persona).call
+
+      instructions = body["instructions"]
+      expect(instructions).to include("役割", "評価・採点・批評しない")
+      expect(instructions).not_to match(/\d+〜\d+ 字|感想/)
+    end
+
     it "声を持つ人物だけ、読み上げの規約の決まりを指示に足す（声の無い人には足さない）" do
       rules = Rails.root.join("app/services/comments/prompts/voiced_rules.txt").read.strip
       described_class.new(article, persona).call
