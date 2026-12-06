@@ -35,15 +35,14 @@
     </div>
     <div class="foil-card foil-back absolute inset-0 isolate flex flex-col justify-center-safe gap-3 overflow-hidden rounded-[19px] px-4 py-4 phone-landscape:flex-row phone-landscape:items-center-safe phone-landscape:gap-3" data-card-back data-card-flip-target="back" inert>
       <span class="foil-rim pointer-events-none absolute -z-10" aria-hidden="true"></span>
-      <% if !visible %>
-      <% elsif card.tier && judgment&.judged? %>
+      <% if visible && card.tier && judgment&.judged? %>
         <figure class="mx-auto w-full max-w-60 phone-landscape:mx-0 phone-landscape:w-[32%] phone-landscape:max-w-none phone-landscape:shrink-0">
           <%= render "judgments/radar_chart", judgment: judgment, palette: :foil %>
           <figcaption class="mt-0.5 text-center text-xs font-semibold text-[#e4d8f7]"><%= radar_caption(card) %></figcaption>
         </figure>
-      <% elsif card.tier.nil? %>
+      <% elsif visible && card.tier.nil? %>
         <p class="text-center text-sm text-[#e4d8f7] phone-landscape:w-[32%] phone-landscape:shrink-0">判定が届くと、6 軸の点がここに出ます。</p>
-      <% else %>
+      <% elsif visible %>
         <p class="text-center text-sm text-[#e4d8f7] phone-landscape:w-[32%] phone-landscape:shrink-0">この記事は判定できなかったので、点はありません。</p>
       <% end %>
       <% if !visible && summary.empty? %>

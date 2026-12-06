@@ -1,4 +1,3 @@
-# docs/screens/learning.md「レア度の判定」。オフの間は、既に付いた段も含めて札・枠の色・内訳・点・レーダーを出さない（#248）
 RSpec.describe "判定をオフにしている間の段", type: :request do
   include ActionView::RecordIdentifier
 
@@ -51,6 +50,30 @@ RSpec.describe "判定をオフにしている間の段", type: :request do
     frame = page.find("turbo-frame#rarity_band_reading_#{reading.id}")
     expect(frame).to have_no_css("[data-tier], [data-state]")
     expect_no_rarity_words(frame)
+  end
+
+  it "完読済みで頂点の段に決まった行の帯を取り直しても、段・コイン・効果音・区切りへの差し替えを運ばない" do
+    gold = judged(create(:reading, :completed, :jackpot))
+
+    get tier_reading_path(gold)
+
+    frame = page.find("turbo-frame#rarity_band_reading_#{gold.id}")
+    expect(frame).to have_no_css("[data-tier], .coins, [data-sfx-cue-value], turbo-stream", visible: :all)
+    expect_no_rarity_words(frame)
+  end
+
+  it "宝箱の今日のカードは、頂点の段も含めて一番下の段の見た目で札を付けない" do
+    goal = Dopamine.settings.dig(:daily_goal, :articles)
+    (goal - 1).times { create(:reading, :completed, opened_at: noon - 1.hour) }
+    create(:reading, :completed, :jackpot, opened_at: noon - 30.minutes)
+    create(:daily_goal, :achieved, day: ReadingDay.of(noon))
+
+    travel_to(noon) { get daily_goal_path }
+
+    cards = page.find("ul.card-deck[aria-label='カードの一覧']")
+    expect(cards).to have_css("li[data-tier='#{common}']", count: goal)
+    expect(cards).to have_no_css("[data-rarity-label]")
+    expect_no_rarity_words(cards)
   end
 
   it "頂点の段の記事を読み終えても、区切りは一番下の段の色で、段の名・点・レーダー・金の開封を出さない" do
