@@ -55,6 +55,13 @@ RSpec.describe ArticleJudgment do
       expect(described_class.outdated).to contain_exactly(outdated)
       expect(failed).not_to be_outdated
     end
+
+    it "判定し直しに失敗した行は outdated に入れない（backfill が毎回同じ失敗から拾い直して進まなくなる）" do
+      outdated.update!(failed_at: Time.current, error: "本文が空")
+
+      expect(described_class.outdated).to be_empty
+      expect(outdated).to be_outdated
+    end
   end
 
   it "段の範囲（0〜4）を外れた値は保存しない" do

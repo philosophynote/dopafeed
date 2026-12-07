@@ -41,7 +41,7 @@ class JudgeArticleJob < ApplicationJob
     settle(article) do
       ArticleJudgment.transaction(requires_new: true) do
         outdated = ArticleJudgment.outdated.find_by(article: article)
-        outdated ? outdated.update!({ failed_at: nil, error: nil }.merge(attributes)) : ArticleJudgment.create!(article: article, **attributes)
+        outdated ? outdated.update!(attributes) : ArticleJudgment.create!(article: article, **attributes)
       end
     rescue ActiveRecord::RecordNotUnique, ActiveRecord::InvalidForeignKey
       nil

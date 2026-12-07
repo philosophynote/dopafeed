@@ -138,24 +138,14 @@ RSpec.describe JudgeArticleJob, type: :job do
       expect(article.reading.reload.tier).to eq(Dopamine.top_rarity[:name])
     end
 
-    it "判定し直しに失敗したら理由を残し、前の物差しのまま（次の backfill でまた試す）" do
+    it "判定し直しに失敗したら理由を残し、前の物差しの点のまま、次からは判定し直さない（時間を置いても通らない失敗に払い続けない）" do
       allow(scorer).to receive(:call).and_raise(Judgments::ArticleScorer::EmptyContent, "本文が空")
 
       described_class.perform_now(article)
 
-      expect(outdated.reload).to have_attributes(error: "本文が空")
+      expect(outdated.reload).to have_attributes(error: "本文が空", originality: 3.2)
       expect(outdated).to be_outdated
-      expect(Article.rejudgeable).to include(article)
-    end
-
-    it "失敗の理由が残った行も、判定し直しが通れば理由を消す" do
-      outdated.update!(failed_at: Time.current, error: "本文が空")
-      allow(scorer).to receive(:call).and_return(result)
-
-      described_class.perform_now(article)
-
-      expect(outdated.reload).to have_attributes(failed_at: nil, error: nil)
-      expect(outdated).to be_judged
+      expect(Article.rejudgeable).not_to include(article)
     end
   end
 

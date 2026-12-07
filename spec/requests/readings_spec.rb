@@ -464,6 +464,15 @@ RSpec.describe "Readings", type: :request do
         expect(unjudged).to have_no_css("svg[role='img']")
       end
 
+      it "前の物差しで判定した記事の区切りには、レーダーも「計算できず」も出さない" do
+        outdated = create(:reading, :completed, tier: Dopamine.base_rarity[:name])
+        create(:article_judgment, :outdated, article: outdated.article)
+
+        divider = Capybara.string(ApplicationController.render(partial: "readings/divider", locals: { reading: outdated }))
+        expect(divider.find("#radar_reading_#{outdated.id}", visible: :all)).to have_no_css("svg")
+        expect(divider).to have_css("#card_title_reading_#{outdated.id} p", exact_text: "読了")
+      end
+
       it "判定中のまま完読したら、段の名を付けず破線の枠のカードで区切り、頂点が後から届いても全画面は出さない。届いた枠は、区切りの見出し・カード・帯へ 1 通で配る" do
         reading.update!(tier: nil)
 

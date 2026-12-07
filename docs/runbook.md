@@ -423,7 +423,7 @@ TYPESAFE_API_KEY=$(bin/rails credentials:fetch typesafe.api_key)
 
 カードの枠は判定が届いた時に決まり、以後は動かない（ADR 0026）。過去のカードの枠を今の境界（yml `cards.rarities` の `min_total`）で付け直すのは `bin/rails judgments:regrade`。引数なしは下見で、動くカードを 1 行ずつ出すだけ。書き換えるのは `bin/rails 'judgments:regrade[apply]'`（書き換えた枠は元に戻せない。戻すなら §1-c の時刻指定の復元）。判定の無い・失敗した記事のカードは動かさない。抽選の時代のカードは、migration が common をノーマル、jackpot を SS レアに読み替えているので、`judgments:backfill` で採点してから `judgments:regrade` を打つと、中身の点の枠に替わる（金だったカードが下がることがある）。境界を変えたときも、`judgments:status` で分布を見てから打つ。
 
-判定の物差しを 6 軸の関心と使い道に改めた後（ADR 0047）: 前の物差しで判定した記事は `judgments:status` の「前の物差し N」に数えられ、カードの裏に点が出ない。付け直すかどうかは nao が決める。付け直すなら `judgments:backfill[N]`（前の物差しの記事も、未判定と並べて完読の新しい順に拾う。1 本ごとに Jev を 1 回呼ぶ）→ `judgments:status` で分布を見る → `judgments:regrade`（下見）→ `[apply]`。旧い列の値は残るので、物差しを戻すときは列を読み替えれば使える。
+判定の物差しを 6 軸の関心と使い道に改めた後（ADR 0047）: 前の物差しで判定した記事は `judgments:status` の「前の物差し N」に数えられ、カードの裏に点が出ない。付け直すかどうかは nao が決める。付け直すなら `judgments:backfill[N]`（前の物差しの記事も、未判定と並べて完読の新しい順に拾う。1 本ごとに Jev を 1 回呼ぶ）→ `judgments:status` で分布を見る → `judgments:regrade`（下見）→ `[apply]`。判定し直した行も旧い 6 列の点は残る（判定の時刻・モデル・費用は新しい判定で上書き）。判定し直しに失敗した記事は理由を残して前の物差しのままになり、次の backfill では拾わない（直らない失敗に払い続けない。やり直すなら `failed_at` と `error` を空にする）。
 
 図鑑に「判定中」のカードが残り続けるとき（Job が例外で終わった、プロセスごと止められた、本文の取得が済んでいない）: 完読前の記事は開き直せば判定を積み直す。完読済みのカードは `judgments:backfill` が拾う（完読した未判定の記事を採点し、枠も書く）。backfill が鍵・残高・上限で止まったときと一時的な失敗のときは、枠を判定中のまま残す（ここで一番下の段に決めると、直して打ち直しても枠が動かないため）。直して打ち直せば決まる。本文の取得が済んでいない記事（`Article.where(content_fetched_at: nil)`）は backfill の対象にならないので、先に `FetchArticleContentJob.perform_now(article)` を打つ。
 
@@ -545,7 +545,7 @@ main に push（PR のマージ）すると、Actions の Deploy が CI を通�
   CI が後から終わった古い commit は、main の先端でなければ配らずに緑で終わる（「Check that this is still the tip of main」の行に出る）。手動の Run workflow でも同じ
 - 失敗した: Actions のログを見る。CI が赤なら deploy は走らない。Kamal は例外で抜けるとき自分のロックを外す。
   ジョブを途中で取り消した・タイムアウトしたときだけロックが残るので、`kamal lock status` を見て Actions のもの（`Locked by:` が空か runner）なら `kamal lock release`
-- 戻す: Actions の Rollback（4.3 の 6）か、Mac の `kamal rollback <SHA>`。DB の migration は戻らないので、壊す migration を含む版の後は戻せないことがある
+- 戻す: Actions の Rollback（4.3 の 6）か、Mac の `kamal rollback <SHA>`。DB の migration は戻らないので、壊す migration を含む版の後は戻せないことがある。判定の物差しを改めた版（#255、ADR 0047）より前へ戻すと、新しい物差しで判定した行（旧い 6 列が空）で図鑑・カード・区切りが 500 になる。戻すなら先にその行の扱い（旧い列が空の行を消す、または前の版を直す）を決める
   - 枠の名前を 4 段に替えた版（ADR 0026、migration `20261118000000`）より前へ戻すときは、**先に今の版のコンテナで** `bin/rails db:migrate:down VERSION=20261118000000` を打ってから戻す。古いイメージにはこの migration のファイルが無く、戻した後では打てない。打つと S レアはレアに、判定中は通常になる
 - 鍵が漏れた疑い: `~/.ssh/authorized_keys` から `github-actions-deploy` の行を消し、4.1 の 5 と Secrets を作り直す。Tailscale の federated identity は管理画面で消して作り直す
 - サーバーを作り直したとき（§1-a・§0 4-c）: 新しいサーバーで 4.1 の 2・3・5 をやり直す。Tailscale IP が変わるので、Environment の `DEPLOY_HOST` と Mac の `~/.zshrc` を直す。管理画面から古いマシンを消す

@@ -1,5 +1,4 @@
 # モデルは問いの名前を指示として使わないので、軸の意味と共通の注意は問いの文に全部入れる。
-# 関心のリストを設定画面で編集できるようにしないのは、変える頻度が低く、DB と画面を増やすほどではないため。
 class ArticleRecommendationJudge < RubyLLM::Judge
   INTERESTS = "Python・TypeScript・Ruby・Rails・AI・コーディングエージェント・設計・アーキテクチャ・AWS・オブジェクト指向".freeze
 

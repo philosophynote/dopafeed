@@ -50,6 +50,14 @@ RSpec.describe Judgments::ArticleScorer do
     expect(payload["state"]).to include("published_on" => nil)
   end
 
+  it "掲載先の URL が URI として読めなくても落ちず、ホストを空にして送る（台帳だけ減って失敗を残せない、を避ける）" do
+    stub_judgment
+    article.update!(url: "https://example.com/記事|一覧")
+
+    expect { described_class.new(article).call }.not_to raise_error
+    expect(payload["state"]).to include("source" => nil)
+  end
+
   it "本文は yml の input_chars で切る" do
     stub_judgment
     article.update!(content: "<p>#{"あ" * 5000}</p>")
