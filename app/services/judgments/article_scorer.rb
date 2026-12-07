@@ -26,9 +26,10 @@ module Judgments
       body = input_text
       raise EmptyContent, "本文が空" if body.blank?
 
+      input = { title: article.title, body: body, published_on: article.published_at&.to_date&.iso8601, judged_on: Date.current.iso8601, source: source_host }
       context = build_context # API キーの無い箱で台帳だけ減っていかないよう、記録の前に作る
       budget.record!(purpose: PURPOSE, model: settings.fetch(:model))
-      score({ title: article.title, body: body }, context)
+      score(input, context)
     end
 
     private
@@ -51,7 +52,7 @@ module Judgments
     # 同梱のモデル一覧に無い新しい版を yml に書いても呼べるよう、一覧での存在確認は省く。
     # gem が RubyLLM::Error 以外を上げたとき、そのまま外へ出すと、台帳に記録済みのまま失敗を残せず、開き直すたびに払い直す。
     def score(input, context)
-      result(ArticleRarityJudge.judge(input, model: settings.fetch(:model), provider: PROVIDER, assume_model_exists: true, context: context))
+      result(ArticleRecommendationJudge.judge(input, model: settings.fetch(:model), provider: PROVIDER, assume_model_exists: true, context: context))
     rescue Error
       raise
     rescue RubyLLM::Error => e
@@ -77,6 +78,13 @@ module Judgments
       raise Error, "応答の形式が不正" unless scores.values.all? { |score| score.is_a?(Numeric) && score.between?(0, ArticleJudgment::LEVELS - 1) }
 
       Result.new(scores: scores, model: judgment.model, input_tokens: judgment.tokens.input, cost: judgment.cost.total)
+    end
+
+    # フィードの URL は正規化せずに保存しているので、非 ASCII などで URI として読めないことがある
+    def source_host
+      URI(article.url).host
+    rescue URI::Error
+      nil
     end
 
     def input_text

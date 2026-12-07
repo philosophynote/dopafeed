@@ -1,13 +1,13 @@
 namespace :judgments do
   # 本数に既定値を置くと、引数を忘れただけで完読の全件ぶん API 料金が掛かる。
-  desc "完読した未判定の記事を、完読の新しい順に指定の本数だけ判定する（例: bin/rails 'judgments:backfill[20]'）"
+  desc "完読した未判定の記事と前の物差しで判定した記事を、完読の新しい順に指定の本数だけ判定する（例: bin/rails 'judgments:backfill[20]'）"
   task :backfill, [ :limit ] => :environment do |_, args|
     # SQLite は LIMIT に負の数を渡すと全件を返す。
     limit = Integer(args[:limit].presence || 0, exception: false)
     abort "本数を 1 以上の整数で指定せよ: bin/rails 'judgments:backfill[20]'" unless limit&.positive?
     abort "config/dopamine.yml の judgment と TYPESAFE_API_KEY、設定画面の「レコメンド度」のオンが要る" unless Judgments::ArticleScorer.configured?
 
-    articles = Article.awaiting_judgment.joins(:reading).merge(Reading.completed).order("readings.completed_at DESC").limit(limit)
+    articles = Article.awaiting_judgment.or(Article.rejudgeable).joins(:reading).merge(Reading.completed).order("readings.completed_at DESC").limit(limit)
     articles.each do |article|
       # perform_now は破棄と再試行が例外を飲み、理由を標準出力に出せない。再試行の予約も、キューが async の環境ではプロセスと一緒に消える。
       JudgeArticleJob.new.perform(article)
@@ -25,7 +25,7 @@ namespace :judgments do
 
   # 判定の届いた枠は、境界を変えても自動では動かさない。付け直すのは、打った人が動くカードを見て決めたときだけ。
   # 書き換えた枠は元に戻せないので、引数なしでは動くカードを出すだけにする。
-  desc "判定済みの記事のカードの枠を、今の cards.rarities の境界で付け直す。引数なしは下見、書き換えは bin/rails 'judgments:regrade[apply]'（判定の無い・失敗した記事のカードは動かさない）"
+  desc "判定済みの記事のカードの枠を、今の cards.rarities の境界で付け直す。引数なしは下見、書き換えは bin/rails 'judgments:regrade[apply]'（判定の無い・失敗した・前の物差しのままの記事のカードは動かさない）"
   task :regrade, [ :mode ] => :environment do |_, args|
     abort "書き換えるなら apply と指定せよ: bin/rails 'judgments:regrade[apply]'" unless args[:mode].in?([ nil, "apply" ])
 
@@ -45,7 +45,7 @@ namespace :judgments do
   desc "判定の本数、合計点ごとの本数、軸ごとの平均、実費の合計を出す"
   task status: :environment do
     judged = ArticleJudgment.judged.to_a
-    puts "判定済み #{judged.size} ・ 失敗 #{ArticleJudgment.failed.count} ・ 待ち #{Article.awaiting_judgment.count}"
+    puts "判定済み #{judged.size} ・ 前の物差し #{ArticleJudgment.outdated.count} ・ 失敗 #{ArticleJudgment.failed.count} ・ 待ち #{Article.awaiting_judgment.count}"
     judged.group_by(&:total).sort.reverse_each { |total, rows| puts "#{total} 点: #{rows.size} 本" }
     next if judged.empty?
 

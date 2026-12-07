@@ -6,7 +6,7 @@ module JudgmentHelper
 
   def judgment_response(scores)
     answers = scores.transform_values do |score|
-      levels = ArticleRarityJudge.question_definitions.values.first.criteria.size
+      levels = ArticleRecommendationJudge.question_definitions.values.first.criteria.size
       { score: score, legend: (0...levels).to_h { |i| [ i.to_s, "段 #{i}" ] }, probabilities: (0...levels).to_h { |i| [ i.to_s, 1.0 / levels ] }, confidence: 0.8 }
     end
     { model: SETTINGS[:model], usage: { input_tokens: 1200, output_tokens: 0 }, answers: answers }.to_json

@@ -116,6 +116,18 @@ RSpec.describe "Cards", type: :request do
       expect(page.find("[data-card-back]")).to have_css("figcaption", text: "6 項目で #{rare[:min_total]} / #{ArticleJudgment.max_total} ・ 付け直すとレコメンド度 中")
     end
 
+    it "前の物差しで判定したカードは、段の帯を残し、点の札と図の代わりに前の物差しで決まった旨を出す（計算できなかったとは言わない）" do
+      reading = card(tier: rare[:name])
+      create(:article_judgment, :outdated, article: reading.article)
+
+      get card_path(reading)
+
+      expect(page.find("[data-rarity-band]")).to have_text("中")
+      expect(page).to have_no_css("[data-card-score], svg[role='img']")
+      expect(page.find("[data-card-back]")).to have_text("前の物差しで決まったカードなので、6 項目の点はありません。")
+      expect(page).to have_no_text("計算できなかった")
+    end
+
     it "要約が無い（まだ・失敗した）記事のカードの裏には、要約の箱を出さない" do
       get card_path(card(tier: rare[:name], judged_as: rare[:name], summary: nil))
 
