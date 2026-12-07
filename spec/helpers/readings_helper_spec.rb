@@ -32,6 +32,10 @@ RSpec.describe ReadingsHelper do
     expect(helper.card_name(nil)).to eq("カード")
   end
 
+  it "頂点の段の見せ場は「レコメンド度 最強！」（特大の文字で 390 幅の欄に 1 行で収まる長さ）" do
+    expect(helper.highlight_label(:jackpot, nil)).to eq("レコメンド度 最強！")
+  end
+
   describe "#radar_caption" do
     def reading(tier:, judged_as:)
       create(:reading, :completed, tier: tier).tap { |reading| create(:article_judgment, article: reading.article, **scores_for(judged_as)) }

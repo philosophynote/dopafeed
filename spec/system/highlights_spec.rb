@@ -157,7 +157,7 @@ RSpec.describe "区切りの見せ場", type: :system do
     screenshot!("gold")
     overlay.click
     expect(banner["data-highlight"]).to eq("new_record")
-    expect(banner.find("[data-highlight-rest]")).to have_text("レコメンド度 最強のカード！ ・ 4 連続！")
+    expect(banner.find("[data-highlight-rest]")).to have_text("レコメンド度 最強！ ・ 4 連続！")
     expect(folded_to_one_line?(banner.find("[data-highlight-rest]"))).to be(true), "重なりが多くても 1 行に収める"
   end
 

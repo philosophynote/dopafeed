@@ -33,7 +33,7 @@
 ## 遷移
 - Login → Main（認証後の after_authentication_url）
 - Main の行のどこかをタップ → 行全体が「読む」の POST（`expand=1`）→ Reading を作り、要約と判定の Job を積み、Turbo Stream で行の下の欄を埋めて広げる（モーダルは出さない。#97、ADR 0019）。同じ行をもう一度タップすると送らずに畳む・開く。別の行を広げると前の行は畳む。JS が無ければ直接 Reader へ
-- 広げた欄の「記事に遷移」→ 元記事が別窓（シート）で開き、Stimulus `sheet` が `POST /readings/:id/start` で開いた時刻を記録 → 閉じて戻る（Reader と同じ合図）か、開いた後に出る「読み終えた」を押す → `POST /readings/:id/advance?from=main` → Turbo Stream で「読み終えた」を区切り（「<希少度>カードを手に入れた！」・滞在と n 本連続・今日のゴール、goal 本目なら「宝箱を開く」。未完なら「カードにならなかった」。#106、ADR 0020）に替え、上の 1 行（`#status-card`）と未読数（タブバー・アイコンのバッジ）を書き直す。次の記事は開かず、行はその場に残る（Main を開き直すと完読した記事は出ない）。JS が無ければ Main へ redirect（#97、ADR 0019）
+- 広げた欄の「記事に遷移」→ 元記事が別窓（シート）で開き、Stimulus `sheet` が `POST /readings/:id/start` で開いた時刻を記録 → 閉じて戻る（Reader と同じ合図）か、開いた後に出る「読み終えた」を押す → `POST /readings/:id/advance?from=main` → Turbo Stream で「読み終えた」を区切り（「レコメンド度 <段>のカードを手に入れた！」・滞在と n 本連続・今日のゴール、goal 本目なら「宝箱を開く」。未完なら「カードにならなかった」。#106、ADR 0020）に替え、上の 1 行（`#status-card`）と未読数（タブバー・アイコンのバッジ）を書き直す。次の記事は開かず、行はその場に残る（Main を開き直すと完読した記事は出ない）。JS が無ければ Main へ redirect（#97、ADR 0019）
 - Main → DailyGoal（ステータスの 1 行をタップ。達成前でも開く。5 本目の読了後は Reader の区切りの「宝箱を開く」から。Unit 7 #55）
 - Main → Comments / Similar / ForYou / Learning / AddFeed / Saved / Weekly / Feeds（full page。第一の陣では無い）
 - 第一の陣の導線: 設定ボタンは Learning の最小版（`/learning`。サインアウト + Install への導線だけ。Unit 5 で置いた）へ。フィード追加の「+」は出さない（5 フィードは seed と Unit 3 で入る。AddFeed は第二の陣）
@@ -55,7 +55,7 @@
 - Given 判定中の帯 When 判定が届く Then 帯のリールが段を 2 周し、`cards.reveal_duration_ms` で止まってから光る。止まった瞬間に中・強・最強の音が鳴る。履歴で戻っても回り直さない（#100、#134）
 - Given 頂点の段の判定が届いた When 帯が止まる Then 金の光が帯を走り、欄の中だけにコインが降る（画面は覆わない）（#100、#134）
 - Given 動きを減らす設定 When 判定を待つ・判定が届く Then リールは回さずに段を出し、コインも出さない（#100）
-- Given 広げた行 When 「記事に遷移」で開いて complete_after_seconds 以上たって戻る Then 欄に「<希少度>カードを手に入れた！」の区切りが出て、上の 1 行の本数と枚数が増え、未読数が 1 減る。画面は移らず、次の記事の Reading は作られない（#97、#106）
+- Given 広げた行 When 「記事に遷移」で開いて complete_after_seconds 以上たって戻る Then 欄に「レコメンド度 <段>のカードを手に入れた！」の区切りが出て、上の 1 行の本数と枚数が増え、未読数が 1 減る。画面は移らず、次の記事の Reading は作られない（#97、#106）
 - Given 広げた行 When 開いてすぐ戻る Then 区切りは「カードにならなかった」で、今日の本数は変わらない（#97、#106）
 - Given 頂点の段に決まった行 When 広げた欄で完読する Then 区切りに金の枠のカードがめくれて出るが、全画面の開封は出ない（Reader だけ。ADR 0019、#106）
 - Given 未完の区切りが出た欄 When もう一度「記事に遷移」で開いて読んで戻る（または「読み終えた」を押す）Then 測り直して判定し、区切りは 1 つだけ（#97。Reader と違い、一覧の欄では未完の後も開き直す）

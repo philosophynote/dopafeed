@@ -5,7 +5,7 @@ namespace :judgments do
     # SQLite は LIMIT に負の数を渡すと全件を返す。
     limit = Integer(args[:limit].presence || 0, exception: false)
     abort "本数を 1 以上の整数で指定せよ: bin/rails 'judgments:backfill[20]'" unless limit&.positive?
-    abort "config/dopamine.yml の judgment と TYPESAFE_API_KEY、設定画面の「レア度の判定」のオンが要る" unless Judgments::ArticleScorer.configured?
+    abort "config/dopamine.yml の judgment と TYPESAFE_API_KEY、設定画面の「レコメンド度」のオンが要る" unless Judgments::ArticleScorer.configured?
 
     articles = Article.awaiting_judgment.joins(:reading).merge(Reading.completed).order("readings.completed_at DESC").limit(limit)
     articles.each do |article|

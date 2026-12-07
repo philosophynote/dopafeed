@@ -95,6 +95,7 @@ RSpec.describe "Collection", type: :request do
       travel_to(noon) { get collection_path }
       expect(page.find("[role='group'][aria-label='内訳']")).to have_text("最強 0 ・ 計算中 1", normalize_ws: true)
       expect(page).to have_css("li[data-tier=''].border-dashed", text: "計算中 まだ判定中の記事", normalize_ws: true)
+      expect(page).to have_css("li[data-tier=''] .sr-only", text: "レコメンド度 計算中、")
     end
 
     it "未完の行と未読の記事はカードにならない" do

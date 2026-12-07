@@ -48,8 +48,8 @@ RSpec.describe "Cards", type: :request do
       back = foil.find("[data-card-back]")
       expect(front[:inert]).to be_nil
       expect(back[:inert]).not_to be_nil, "裏は返すまで読み上げとフォーカスから外す"
-      expect(front.find("[data-rarity-band]")).to have_text("中")
-      expect(front.find("[data-card-score]")).to have_text("#{rare[:min_total]} / #{ArticleJudgment.max_total}", normalize_ws: true)
+      expect(front.find("[data-rarity-band]")).to have_text("レコメンド度 中", normalize_ws: true)
+      expect(front.find("[data-card-score]")).to have_text("6 項目で #{rare[:min_total]} / #{ArticleJudgment.max_total}", normalize_ws: true)
       expect(front).to have_css("h1", text: "裏を見る記事")
       expect(front).to have_text(reading.article.feed.title)
       expect(page).to have_text("10月6日（火）に読了")

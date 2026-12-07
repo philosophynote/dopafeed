@@ -82,7 +82,7 @@ module ReadingsHelper
   def highlight_label(kind, highlights)
     case kind
     when :new_record then "NEW RECORD! #{highlights.combo} 連続"
-    when :jackpot then "#{card_name(Dopamine.top_rarity[:name])}！"
+    when :jackpot then "レコメンド度 #{rarity_label(Dopamine.top_rarity[:name])}！"
     when :comeback then "COMEBACK!"
     when :recovered then "取り返した！"
     when :new_feed then "NEW FEED!"

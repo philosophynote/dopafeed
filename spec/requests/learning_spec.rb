@@ -24,6 +24,7 @@ RSpec.describe "Learning", type: :request do
 
     switch = Capybara.string(response.body).find("button[role=switch]", text: "レコメンド度")
     expect(switch["aria-checked"]).to eq("true")
+    expect(switch).to have_text("オフの間は AI が見立てず、レコメンド度も出さない")
     form = switch.ancestor("form")
     expect(form["action"]).to eq(judgment_setting_path)
     expect(form).to have_field("enabled", type: :hidden, with: "false")

@@ -27,7 +27,7 @@
       <%# 希少度は読み上げでは「レコメンド度 中のカード、」と先に言い、見える方のラベルは重ねて読ませない %>
       <% unless base_rarity?(tier) %>
         <% label = tier ? rarity_label(tier) : "計算中" %>
-        <span class="sr-only"><%= tier ? card_name(tier) : label %>、</span>
+        <span class="sr-only"><%= tier ? card_name(tier) : "レコメンド度 #{label}" %>、</span>
         <span class="absolute left-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold <%= rarity_tone(tier, base: "bg-gray-200 text-gray-700") %>" data-rarity-label aria-hidden="true"><%= label %></span>
       <% end %>
       <h3 class="line-clamp-3 break-words text-xs font-bold leading-snug"><%= article.title %></h3>
