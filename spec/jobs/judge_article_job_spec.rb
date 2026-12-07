@@ -119,6 +119,46 @@ RSpec.describe JudgeArticleJob, type: :job do
     end
   end
 
+  describe "前の物差しで判定した記事" do
+    let!(:outdated) { create(:article_judgment, :outdated, article: article) }
+
+    it "開き直しても積まない（判定し直すのは rake の backfill から）" do
+      expect { described_class.enqueue_if_awaiting(article) }.not_to have_enqueued_job(described_class)
+    end
+
+    it "実行されたら新しい 6 軸で同じ行を書き換え、旧い列は残す。枠の決まったカードは動かさない" do
+      article.reading.update!(tier: Dopamine.top_rarity[:name])
+      allow(scorer).to receive(:call).and_return(result)
+
+      described_class.perform_now(article)
+
+      expect(ArticleJudgment.where(article: article).count).to eq(1)
+      expect(outdated.reload).to be_judged
+      expect(outdated).to have_attributes(scores.merge("originality" => 3.2, "failed_at" => nil, "error" => nil))
+      expect(article.reading.reload.tier).to eq(Dopamine.top_rarity[:name])
+    end
+
+    it "判定し直しに失敗したら理由を残し、前の物差しのまま（次の backfill でまた試す）" do
+      allow(scorer).to receive(:call).and_raise(Judgments::ArticleScorer::EmptyContent, "本文が空")
+
+      described_class.perform_now(article)
+
+      expect(outdated.reload).to have_attributes(error: "本文が空")
+      expect(outdated).to be_outdated
+      expect(Article.rejudgeable).to include(article)
+    end
+
+    it "失敗の理由が残った行も、判定し直しが通れば理由を消す" do
+      outdated.update!(failed_at: Time.current, error: "本文が空")
+      allow(scorer).to receive(:call).and_return(result)
+
+      described_class.perform_now(article)
+
+      expect(outdated.reload).to have_attributes(failed_at: nil, error: nil)
+      expect(outdated).to be_judged
+    end
+  end
+
   it "判定済み・失敗済みなら呼ばない（記事 1 本に 1 回。二度払いしない）" do
     create(:article_judgment, :failed, article: article)
 

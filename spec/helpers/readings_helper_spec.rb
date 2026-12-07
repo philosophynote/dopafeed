@@ -14,6 +14,13 @@ RSpec.describe ReadingsHelper do
       expect(helper.judgment_note(reading(tier: names.first, judged_as: names.second))).to be_nil
     end
 
+    it "前の物差しで判定した記事が一番下の段に決まった行は「計算できず」と言わない（計算はした）" do
+      reading = reading(tier: names.first)
+      create(:article_judgment, :outdated, article: reading.article)
+
+      expect(helper.judgment_note(reading)).to be_nil
+    end
+
     it "判定の無い・失敗した記事が一番下の段に決まった行は「計算できず」" do
       failed = reading(tier: names.first)
       create(:article_judgment, :failed, article: failed.article)

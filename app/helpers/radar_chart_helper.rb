@@ -1,6 +1,8 @@
 module RadarChartHelper
   RADIUS = 60
   LABEL_GAP = 9
+  # 左右の軸の名前（5 字と点）が収まる幅。広げるほど図そのものは小さく描かれる
+  SIDE_MARGIN = 60
 
   # foil の色は CSS の .foil-radar-* が段の箔の変数から引く
   RADAR_PALETTES = {

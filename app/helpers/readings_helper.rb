@@ -69,7 +69,7 @@ module ReadingsHelper
   # @return [String, nil] 判定の無いまま一番下の段に決まった行は、計算できなかったと添える
   def judgment_note(reading)
     if reading.tier.nil? then "計算中"
-    elsif base_rarity?(reading.tier) && !reading.article.judgment&.judged? then "計算できず"
+    elsif base_rarity?(reading.tier) && !reading.article.judgment&.judged_at? then "計算できず"
     end
   end
 

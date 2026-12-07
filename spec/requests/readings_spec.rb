@@ -705,7 +705,7 @@ RSpec.describe "Readings", type: :request do
 
         divider = page.find("turbo-stream[action='replace'][target='#{dom_id(reading, :end)}']")
         expect(divider).to have_css("ul.card-deck li.card-reveal[data-tier='#{common}'] h3", text: "今の記事")
-        expect(divider).to have_css("#radar_reading_#{reading.id} svg[role='img'][aria-label^='独自性 '] polygon[data-radar-area]")
+        expect(divider).to have_css("#radar_reading_#{reading.id} svg[role='img'][aria-label^='関心の近さ '] polygon[data-radar-area]")
       end
 
       it "金の完読でも一覧では全画面の開封は出さず、SS レアカードがめくれるだけ（ADR 0019）" do

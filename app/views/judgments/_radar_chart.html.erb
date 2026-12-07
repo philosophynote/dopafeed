@@ -3,7 +3,8 @@
 <% colors = RadarChartHelper::RADAR_PALETTES.fetch(palette) %>
 <% levels = ArticleJudgment::LEVELS %>
 <% span = RadarChartHelper::RADIUS + RadarChartHelper::LABEL_GAP %>
-<svg viewBox="<%= [ -span - 40, -span - 12, (span + 40) * 2, (span + 12) * 2 ].join(" ") %>" class="block w-full" role="img"
+<% margin = RadarChartHelper::SIDE_MARGIN %>
+<svg viewBox="<%= [ -span - margin, -span - 12, (span + margin) * 2, (span + 12) * 2 ].join(" ") %>" class="block w-full" role="img"
      aria-label="<%= names.map { |name, point| "#{name} #{point}" }.join("、") %>">
   <% (1..levels).each do |level| %>
     <polygon data-radar-grid points="<%= radar_polygon(Array.new(names.size, level)) %>" fill="none" stroke-width="1" class="<%= level == levels ? colors[:outer] : colors[:grid] %>"></polygon>

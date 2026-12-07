@@ -34,6 +34,17 @@ RSpec.describe "judgments の rake" do
       expect(opened_only.reload.judgment).to be_nil
     end
 
+    it "前の物差しで判定した完読の記事も、未判定の記事と並べて完読の新しい順に判定し直す。旧い列は残す" do
+      outdated = completed_article("前の物差し", Time.zone.local(2026, 10, 3, 9))
+      create(:article_judgment, :outdated, article: outdated)
+      completed_article("未判定", Time.zone.local(2026, 10, 1, 9))
+
+      expect { backfill.invoke("1") }.to output(/24 点 .* 前の物差し\n\z/).to_stdout
+
+      expect(outdated.reload.judgment).to be_judged
+      expect(outdated.judgment.originality).to eq(3.2)
+    end
+
     it "本数が無い・0 以下・数でないなら、何も呼ばずに使い方を出して止まる（負の LIMIT は全件になる）" do
       completed_article("完読", Time.zone.local(2026, 10, 1, 9))
 
@@ -154,12 +165,13 @@ RSpec.describe "judgments の rake" do
   describe "judgments:status" do
     it "判定済み・失敗・待ちの本数、合計点ごとの本数、軸ごとの平均、実費の合計を出す" do
       create(:article_judgment, **scores, cost: 0.0003)
-      create(:article_judgment, **scores, originality: 3.6, cost: 0.0005)
+      create(:article_judgment, **scores, closeness: 3.6, cost: 0.0005)
       create(:article_judgment, :failed)
+      create(:article_judgment, :outdated)
       create(:article, :awaiting_summary, :opened)
 
       expect { status.invoke }.to output(
-        /判定済み 2 ・ 失敗 1 ・ 待ち 1\n25 点: 1 本\n24 点: 1 本\n平均 独自性 4\.5 ・ 深掘り 4\.0 .*\n実費 \$0\.0008（入力 2400 トークン。判定済みのぶんだけ/m
+        /判定済み 2 ・ 前の物差し 1 ・ 失敗 1 ・ 待ち 1\n25 点: 1 本\n24 点: 1 本\n平均 関心の近さ 4\.5 ・ 新しい知見 4\.0 .*\n実費 \$0\.0008（入力 2400 トークン。判定済みのぶんだけ/m
       ).to_stdout
     end
 
@@ -170,7 +182,7 @@ RSpec.describe "judgments の rake" do
     end
 
     it "1 本も無くても落ちない" do
-      expect { status.invoke }.to output(/判定済み 0 ・ 失敗 0 ・ 待ち 0/).to_stdout
+      expect { status.invoke }.to output(/判定済み 0 ・ 前の物差し 0 ・ 失敗 0 ・ 待ち 0/).to_stdout
     end
   end
 end

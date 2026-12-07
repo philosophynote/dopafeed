@@ -23,7 +23,7 @@ class JudgeArticleJob < ApplicationJob
   end
 
   def perform(article)
-    return unless Article.awaiting_judgment.exists?(article.id)
+    return unless Article.awaiting_judgment.or(Article.rejudgeable).exists?(article.id)
     return self.class.settle(article) unless Judgments::ArticleScorer.configured?
 
     result = Judgments::ArticleScorer.new(article).call
@@ -36,9 +36,13 @@ class JudgeArticleJob < ApplicationJob
 
   # 重なった別の実行が先に書いていたら、先の結果を残す（記事 1 本に 1 行。DB の一意制約）。
   # 呼んでいる間に記事が消えていたら、残す先が無い。
+  # 前の物差しの行は消して作り直さずに書き足す。消すと旧い列の値が失われる。
   def self.record(article, attributes)
     settle(article) do
-      ArticleJudgment.transaction(requires_new: true) { ArticleJudgment.create!(article: article, **attributes) }
+      ArticleJudgment.transaction(requires_new: true) do
+        outdated = ArticleJudgment.outdated.find_by(article: article)
+        outdated ? outdated.update!({ failed_at: nil, error: nil }.merge(attributes)) : ArticleJudgment.create!(article: article, **attributes)
+      end
     rescue ActiveRecord::RecordNotUnique, ActiveRecord::InvalidForeignKey
       nil
     end

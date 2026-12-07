@@ -40,6 +40,8 @@
           <%= render "judgments/radar_chart", judgment: judgment, palette: :foil %>
           <figcaption class="mt-0.5 text-center text-xs font-semibold text-[#e4d8f7]"><%= radar_caption(card) %></figcaption>
         </figure>
+      <% elsif visible && judgment&.outdated? %>
+        <p class="text-center text-sm text-[#e4d8f7] phone-landscape:w-[32%] phone-landscape:shrink-0">前の物差しで決まったカードなので、6 項目の点はありません。</p>
       <% elsif visible && card.tier.nil? %>
         <p class="text-center text-sm text-[#e4d8f7] phone-landscape:w-[32%] phone-landscape:shrink-0">計算が終わると、6 項目の点がここに出ます。</p>
       <% elsif visible %>

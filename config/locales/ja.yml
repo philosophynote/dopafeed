@@ -8,12 +8,12 @@ ja:
       ss_rare: 最強
   judgment:
     axes:
-      originality: 独自性
-      depth: 深掘り
-      practicality: 実践性
-      evidence: 根拠
-      insight: 洞察
-      applicability: 応用性
+      closeness: 関心の近さ
+      novelty: 新しい知見
+      primary_source: 一次情報か
+      usable_now: 今すぐ使えるか
+      timeliness: 今読む理由
+      spread: 広がり
   datetime:
     distance_in_words:
       half_a_minute: 30秒

@@ -2,7 +2,7 @@ RSpec.describe Judgments::ArticleScorer do
   include_context "判定が設定済み"
 
   let(:article) { create(:article, :awaiting_summary, title: "RubyLLM で記事を採点する") }
-  let(:scores) { { originality: 3.2, depth: 2.6, practicality: 3.0, evidence: 1.4, insight: 2.5, applicability: 0.4 } }
+  let(:scores) { { closeness: 3.2, novelty: 2.6, primary_source: 3.0, usable_now: 1.4, timeliness: 2.5, spread: 0.4 } }
 
   def stub_judgment(status: 200, body: judgment_response(scores))
     stub_request(:post, JudgmentHelper::ENDPOINT).with { |req| @request = req }
@@ -30,10 +30,24 @@ RSpec.describe Judgments::ArticleScorer do
     described_class.new(article).call
 
     expect(@request.headers["Authorization"]).to eq("Bearer test-key")
-    expect(payload).to include("model" => "jev-latest", "state" => { "title" => "RubyLLM で記事を採点する", "body" => "見出し\n最初の段落。\n二つ目の段落。" })
+    expect(payload).to include("model" => "jev-latest")
+    expect(payload["state"]).to include("title" => "RubyLLM で記事を採点する", "body" => "見出し\n最初の段落。\n二つ目の段落。")
     expect(payload["questions"].keys).to eq(ArticleJudgment::AXES)
     expect(payload["questions"].values).to all(include("type" => "score"))
     expect(a_request(:post, JudgmentHelper::ENDPOINT)).to have_been_made.once
+  end
+
+  it "今読む理由と一次情報かの手がかりに、公開日・判定した日・掲載先のホストを送る。公開日が無ければ空" do
+    stub_judgment
+    article.update!(url: "https://blog.example.com/posts/1", published_at: Time.zone.local(2026, 12, 1, 23, 30))
+
+    travel_to(Time.zone.local(2026, 12, 8, 9)) { described_class.new(article).call }
+
+    expect(payload["state"]).to include("published_on" => "2026-12-01", "judged_on" => "2026-12-08", "source" => "blog.example.com")
+
+    article.update!(published_at: nil)
+    described_class.new(article).call
+    expect(payload["state"]).to include("published_on" => nil)
   end
 
   it "本文は yml の input_chars で切る" do
@@ -89,24 +103,24 @@ RSpec.describe Judgments::ArticleScorer do
   end
 
   it "軸の欠けた応答は Error" do
-    stub_judgment(body: judgment_response(scores.except(:insight)))
+    stub_judgment(body: judgment_response(scores.except(:timeliness)))
 
     expect { described_class.new(article).call }.to raise_error(described_class::Error, "判定として読めない応答 (HTTP 200)")
   end
 
   it "gem が RubyLLM::Error 以外を上げても Error に包む（失敗を残せずに Job が死ぬと、開くたびに払い直す）" do
-    allow(ArticleRarityJudge).to receive(:judge).and_raise(TypeError, "String can't be coerced into Float")
+    allow(ArticleRecommendationJudge).to receive(:judge).and_raise(TypeError, "String can't be coerced into Float")
 
     expect { described_class.new(article).call }.to raise_error(described_class::Error, "応答の形式が不正 (TypeError)")
   end
 
   it "待ちは yml の judgment.timeout_seconds で、gem には再試行させない" do
     stub_judgment
-    allow(ArticleRarityJudge).to receive(:judge).and_call_original
+    allow(ArticleRecommendationJudge).to receive(:judge).and_call_original
 
     described_class.new(article).call
 
-    expect(ArticleRarityJudge).to have_received(:judge) do |_input, context:, **|
+    expect(ArticleRecommendationJudge).to have_received(:judge) do |_input, context:, **|
       expect(context.config).to have_attributes(request_timeout: JudgmentHelper::SETTINGS[:timeout_seconds], max_retries: 0)
     end
   end
@@ -114,7 +128,7 @@ RSpec.describe Judgments::ArticleScorer do
   it "段の範囲を外れた点や数でない点の応答は Error" do
     [ 4.5, -1, nil, "3" ].each do |bad|
       WebMock.reset!
-      stub_judgment(body: judgment_response(scores.merge(depth: bad)))
+      stub_judgment(body: judgment_response(scores.merge(novelty: bad)))
 
       expect { described_class.new(article).call }.to raise_error(described_class::Error, /応答の形式が不正/)
     end
