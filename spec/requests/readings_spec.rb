@@ -135,7 +135,7 @@ RSpec.describe "Readings", type: :request do
           reading = article.reload.reading
           expect(reading.tier).to be_nil
           band = page.find("#rarity_reading_#{reading.id}")
-          expect(band).to have_css("[data-state='pending'][data-tier='']", text: /判定中.*中身で枠が決まる/)
+          expect(band).to have_css("[data-state='pending'][data-tier='']", text: /レコメンド度.*計算中/)
           expect(band.find(".reel-pending .reel-inner", visible: :all)["data-reel"].split("\n").size).to eq(Dopamine.rarity_names.size + 1)
           expect(band).to have_css("[data-controller='pending-refresh'][data-pending-refresh-url-value='#{tier_reading_path(reading)}'] turbo-cable-stream-source", visible: :all)
 
@@ -143,7 +143,7 @@ RSpec.describe "Readings", type: :request do
           Reading.settle_tier!(article)
           get read_article_path(article)
           band = page.find("#rarity_reading_#{reading.id}")
-          expect(band).to have_css("[data-state='ready'][data-tier='#{rare[:name]}']", text: "#{rare[:min_total]} 点 レア ・ 完読でレアカード")
+          expect(band).to have_css("[data-state='ready'][data-tier='#{rare[:name]}']", text: "レコメンド度 中 ・ 完読でカード")
           expect(band).to have_no_css(".reel, turbo-cable-stream-source, [data-sfx-cue-value]", visible: :all)
         end
       end
@@ -155,7 +155,7 @@ RSpec.describe "Readings", type: :request do
         post_turbo(article)
         follow_redirect!
 
-        expect(page).to have_css("[data-tier='#{rare[:name]}']", text: "レア ・ 完読でレアカード")
+        expect(page).to have_css("[data-tier='#{rare[:name]}']", text: "レコメンド度 中 ・ 完読でカード")
         expect(Reading.count).to eq(1)
       end
 
@@ -198,21 +198,21 @@ RSpec.describe "Readings", type: :request do
       end
 
       it "まだ判定中なら、判定中の帯を返す" do
-        expect(frame(create(:reading, :pending))).to have_css("[data-state='pending']", text: /判定中/)
+        expect(frame(create(:reading, :pending))).to have_css("[data-state='pending']", text: /計算中/)
       end
 
       it "枠が決まっていたら、段を 2 周してから止まるリールと、止まった瞬間に鳴る段の音を返す（長さは cards.reveal_duration_ms）" do
         reading = create(:reading, tier: rare[:name])
         create(:article_judgment, article: reading.article, **scores_for(rare[:name]))
 
-        band = frame(reading).find("[data-state='ready'][data-tier='#{rare[:name]}'].tier-glow", text: "#{rare[:min_total]} 点 レア ・ 完読でレアカード")
+        band = frame(reading).find("[data-state='ready'][data-tier='#{rare[:name]}'].tier-glow", text: "レコメンド度 中 ・ 完読でカード")
 
         names = Dopamine.rarity_names
         before_stop = names * 2 + names.take(names.index(rare[:name]))
         reel = band.find(".reel")
         expect(reel.find(".reel-inner")["data-reel"].split("\n")).to eq(before_stop.map { |name| ApplicationController.helpers.rarity_label(name) })
         expect(reel["style"]).to include("--reel-steps: #{before_stop.size}", "--reel-duration: #{duration}ms")
-        expect(reel).to have_text("レア")
+        expect(reel).to have_text("中")
         expect(band.find("[data-sfx-cue-value='rare']", visible: :all)["data-sfx-delay-value"]).to eq(duration.to_s)
         expect(band).to have_no_css(".reel-gold")
       end
@@ -225,7 +225,7 @@ RSpec.describe "Readings", type: :request do
 
         expect(streams.map { |node| node[:target] }).to eq(%W[card_title_reading_#{completed.id} card_reading_#{completed.id} radar_reading_#{completed.id}])
         html = Capybara.string(response.body.gsub(%r{</?template>}, ""))
-        expect(html).to have_css("#card_title_reading_#{completed.id}", text: "レアカードを手に入れた！")
+        expect(html).to have_css("#card_title_reading_#{completed.id}", text: "レコメンド度 中のカードを手に入れた！")
         expect(html).to have_css("li#card_reading_#{completed.id}[data-tier='#{rare[:name]}']")
         expect(html).to have_no_css("li.card-reveal, [role='dialog']")
 
@@ -238,7 +238,7 @@ RSpec.describe "Readings", type: :request do
 
         band = frame(reading)
 
-        expect(band).to have_css("[data-tier='#{jackpot[:name]}'].reel-gold", text: "SS レア ・ 完読でSS レアカード")
+        expect(band).to have_css("[data-tier='#{jackpot[:name]}'].reel-gold", text: "レコメンド度 最強 ・ 完読でカード")
         expect(band.find("[data-sfx-cue-value='gold']", visible: :all)["data-sfx-delay-value"]).to eq(duration.to_s)
         expect(band).to have_css(".coins span", minimum: 1)
       end
@@ -246,8 +246,8 @@ RSpec.describe "Readings", type: :request do
       it "一番下の段は、リールは止まるが光らず鳴らない（毎回だと、上の段が出たときに効かなくなる）" do
         band = frame(create(:reading, tier: common))
 
-        expect(band).to have_css("[data-tier='#{common}'] .reel-inner", text: "ノーマル")
-        expect(band).to have_text("判定できず ノーマル ・ 完読でノーマルカード")
+        expect(band).to have_css("[data-tier='#{common}'] .reel-inner", text: "弱")
+        expect(band).to have_text("レコメンド度 弱 ・ 計算できず ・ 完読でカード")
         expect(band).to have_no_css(".tier-glow, .coins, [data-sfx-cue-value]", visible: :all)
       end
     end
@@ -280,7 +280,7 @@ RSpec.describe "Readings", type: :request do
         expect(response.media_type).to eq("text/vnd.turbo-stream.html")
         box = detail(article)
         expect(box).to have_css("##{dom_id(article, :detail)}[data-swipe-target='detail']")
-        expect(box).to have_css("[data-tier='#{common}']", text: "判定できず ノーマル ・ 完読でノーマルカード")
+        expect(box).to have_css("[data-tier='#{common}']", text: "レコメンド度 弱 ・ 計算できず ・ 完読でカード")
         expect(box).to have_css("section[aria-label='要約'][data-state='ready']", text: "・一")
         link = box.find_link("記事に遷移", href: article.url)
         expect(link[:target]).to eq("_blank")
@@ -304,7 +304,7 @@ RSpec.describe "Readings", type: :request do
 
           reading = article.reload.reading
           expect(reading.tier).to be_nil
-          expect(detail(article)).to have_css("#rarity_reading_#{reading.id} [data-state='pending']", text: /判定中/)
+          expect(detail(article)).to have_css("#rarity_reading_#{reading.id} [data-state='pending']", text: /計算中/)
           expect(detail(article)).to have_css("#rarity_reading_#{reading.id} turbo-cable-stream-source", visible: :all)
         end
       end
@@ -324,7 +324,7 @@ RSpec.describe "Readings", type: :request do
 
         expect { post_expand(article) }.not_to have_enqueued_job(Claude::SummarizeArticleJob)
 
-        expect(detail(article)).to have_css("[data-tier='#{rare[:name]}']", text: "レア ・ 完読でレアカード")
+        expect(detail(article)).to have_css("[data-tier='#{rare[:name]}']", text: "レコメンド度 中 ・ 完読でカード")
         expect(detail(article)).to have_no_css(".reel, .coins")
         expect(Reading.count).to eq(1)
       end
@@ -364,7 +364,7 @@ RSpec.describe "Readings", type: :request do
 
         post_expand(article)
 
-        expect(detail(article)).to have_css("[data-tier='#{jackpot[:name]}']", text: "#{jackpot[:min_total]} 点 SS レア ・ 完読でSS レアカード")
+        expect(detail(article)).to have_css("[data-tier='#{jackpot[:name]}']", text: "レコメンド度 最強 ・ 完読でカード")
         expect(page).to have_no_css("[role='dialog']")
       end
 
@@ -397,7 +397,7 @@ RSpec.describe "Readings", type: :request do
 
         travel_to(noon + threshold) { post_turbo(gold) }
 
-        expect(page).to have_css("section[aria-label='判定'][data-tier='#{gold.tier}'].bg-amber-400", text: "SS レアカードを手に入れた！")
+        expect(page).to have_css("section[aria-label='判定'][data-tier='#{gold.tier}'].bg-amber-400", text: "レコメンド度 最強のカードを手に入れた！")
       end
 
       it "レアの完読は区切りが橙（通常と同じ色）" do
@@ -405,7 +405,7 @@ RSpec.describe "Readings", type: :request do
 
         travel_to(noon + threshold) { post_turbo(rare) }
 
-        expect(page).to have_css("section[aria-label='判定'][data-tier='#{rare.tier}'].bg-orange-500", text: "レアカードを手に入れた！")
+        expect(page).to have_css("section[aria-label='判定'][data-tier='#{rare.tier}'].bg-orange-500", text: "レコメンド度 中のカードを手に入れた！")
         expect(page).to have_no_css("section[aria-label='判定'].bg-amber-400")
       end
 
@@ -450,17 +450,17 @@ RSpec.describe "Readings", type: :request do
         expect(page.find("turbo-stream[action='append'][target='reader']")).to have_css("h1", text: "Main の未読")
       end
 
-      it "判定済みの記事の区切りには合計点と 6 軸のレーダーを添える。点の無いまま一番下の段に決まった記事には「判定できず」で、図は出さない" do
+      it "判定済みの記事の区切りには 6 軸のレーダーを添え、見出しに点は出さない。点の無いまま一番下の段に決まった記事には「計算できず」で、図は出さない" do
         judged = create(:reading, tier: Dopamine.rarity_names.second, article: create(:article, published_at: noon - 2.hours), opened_at: noon)
         create(:article_judgment, article: judged.article, **scores_for(judged.tier))
 
         travel_to(noon + threshold) { [ judged, reading ].each { |r| post_turbo(r) } }
 
         divider = Capybara.string(ApplicationController.render(partial: "readings/divider", locals: { reading: judged.reload }))
-        expect(divider).to have_text("読了 ・ #{Dopamine.rarity(judged.tier)[:min_total]} 点")
+        expect(divider).to have_css("#card_title_reading_#{judged.id} p", exact_text: "読了")
         expect(divider).to have_css("#radar_reading_#{judged.id} svg[role='img'] polygon[data-radar-area]")
         unjudged = page.find("turbo-stream[action='replace'][target='end_reading_#{reading.id}']")
-        expect(unjudged).to have_text("読了 ・ 判定できず")
+        expect(unjudged).to have_text("読了 ・ 計算できず")
         expect(unjudged).to have_no_css("svg[role='img']")
       end
 
@@ -470,9 +470,9 @@ RSpec.describe "Readings", type: :request do
         travel_to(noon + threshold) { post_turbo(reading) }
 
         divider = page.find("turbo-stream[action='replace'][target='end_reading_#{reading.id}']")
-        expect(divider).to have_css("#card_title_reading_#{reading.id}", text: "読了 ・ 判定中")
+        expect(divider).to have_css("#card_title_reading_#{reading.id}", text: "読了 ・ 計算中")
         expect(divider).to have_css("#card_title_reading_#{reading.id}", text: "カードを手に入れた！")
-        expect(divider).to have_css("li#card_reading_#{reading.id}.border-dashed[data-tier=''] [data-rarity-label]", text: "判定中")
+        expect(divider).to have_css("li#card_reading_#{reading.id}.border-dashed[data-tier=''] [data-rarity-label]", text: "計算中")
         expect(divider.find("#radar_reading_#{reading.id}", visible: :all)).to have_no_css("svg")
         expect(page).to have_no_css("[role='dialog']")
 
@@ -482,8 +482,8 @@ RSpec.describe "Readings", type: :request do
         expect { JudgeArticleJob.settle(reading.article) }.to have_broadcasted_to(stream).with { |html|
           streams = Capybara.string(html.gsub(%r{</?template>}, ""))
           expect(streams.all("turbo-stream").map { |node| node[:target] }).to eq(%W[card_title_reading_#{reading.id} card_reading_#{reading.id} radar_reading_#{reading.id} rarity_reading_#{reading.id}]), "帯の差し替えが購読を外すので、帯は最後"
-          expect(streams).to have_css("#card_title_reading_#{reading.id}", text: "SS レアカードを手に入れた！")
-          expect(streams).to have_css("#card_title_reading_#{reading.id}", text: "読了 ・ #{top[:min_total]} 点")
+          expect(streams).to have_css("#card_title_reading_#{reading.id}", text: "レコメンド度 最強のカードを手に入れた！")
+          expect(streams).to have_css("#card_title_reading_#{reading.id} p", exact_text: "読了")
           expect(streams).to have_css("li#card_reading_#{reading.id}.border-amber-400[data-tier='#{top[:name]}']")
           expect(streams).to have_css("#radar_reading_#{reading.id} svg[role='img'] polygon[data-radar-area]")
           expect(streams).to have_no_css("li.card-reveal, [role='dialog']")
@@ -507,7 +507,7 @@ RSpec.describe "Readings", type: :request do
         travel_to(noon + threshold) { post_turbo(gold) }
 
         overlay = page.find("[data-controller='reveal'][role='dialog']")
-        expect(overlay).to have_text("SS レアカードを手に入れた！")
+        expect(overlay).to have_text("レコメンド度 最強のカードを手に入れた！")
         expect(overlay).to have_css("li.card-reveal[data-tier='#{gold.tier}'] h3", text: "金の記事")
         expect(overlay).to have_button("閉じる")
         expect(overlay["data-action"]).to include("reveal#close")
@@ -536,7 +536,7 @@ RSpec.describe "Readings", type: :request do
         expect(reading.reload).to be_completed
         expect(page).to have_css("turbo-stream[action='replace'][target='app-badge'] #app-badge[data-badge-count-value='2']", visible: :all)
         divider = page.find("turbo-stream[action='replace'][target='end_reading_#{reading.id}']")
-        expect(divider).to have_css("section[aria-label='判定'][data-completed='true'][data-tier='#{common}']", text: "ノーマルカードを手に入れた！")
+        expect(divider).to have_css("section[aria-label='判定'][data-completed='true'][data-tier='#{common}']", text: "レコメンド度 弱のカードを手に入れた！")
         expect(divider).to have_no_text("XP")
         expect(divider).to have_text("滞在 4分12秒 ・ 1 本連続")
         expect(divider).to have_text("今日のゴール 1 / #{goal_articles}")
@@ -563,7 +563,7 @@ RSpec.describe "Readings", type: :request do
         expect(box.find("form")[:action]).to eq(article_comments_path(following))
       end
 
-      it "連続完読していれば区切りに「n 本連続」。レアの枠なら「レアカードを手に入れた！」" do
+      it "連続完読していれば区切りに「n 本連続」。間の段なら「レコメンド度 中のカードを手に入れた！」" do
         rare = Dopamine.rarity_names.second
         2.times { |i| create(:reading, :completed, opened_at: noon - (i + 1).hours, returned_at: noon - (i + 1).hours + 5.minutes, completed_at: noon - (i + 1).hours + 5.minutes) }
         reading.update!(tier: rare)
@@ -571,7 +571,7 @@ RSpec.describe "Readings", type: :request do
         travel_to(noon + threshold) { post_turbo(reading) }
 
         divider = page.find("section[aria-label='判定'][data-tier='#{rare}']")
-        expect(divider).to have_text("レアカードを手に入れた！")
+        expect(divider).to have_text("レコメンド度 中のカードを手に入れた！")
         expect(divider).to have_text("3 本連続")
         expect(divider).to have_no_text("×")
       end
@@ -728,7 +728,7 @@ RSpec.describe "Readings", type: :request do
         expect(response).to have_http_status(:ok)
         expect(reading.reload).to be_completed
         expect(following.reload.reading).to be_nil
-        expect(page.find("turbo-stream[action='replace'][target='#{dom_id(reading, :end)}']")).to have_css("section[aria-label='判定']", text: "ノーマルカードを手に入れた！")
+        expect(page.find("turbo-stream[action='replace'][target='#{dom_id(reading, :end)}']")).to have_css("section[aria-label='判定']", text: "レコメンド度 弱のカードを手に入れた！")
         status = page.find("turbo-stream[action='replace'][target='status-card']")
         expect(status).to have_css("section#status-card[aria-label='今日の進み']")
         expect(status).to have_text("今日のゴール 1 / #{goal_articles}", normalize_ws: true)
@@ -763,7 +763,7 @@ RSpec.describe "Readings", type: :request do
         travel_to(noon + threshold * 3) { post_main(reading) }
 
         expect(reading.reload.attributes).to eq(first)
-        expect(page).to have_css("section[aria-label='判定']", text: "ノーマルカードを手に入れた！")
+        expect(page).to have_css("section[aria-label='判定']", text: "レコメンド度 弱のカードを手に入れた！")
         expect(Reading.count).to eq(1)
       end
 

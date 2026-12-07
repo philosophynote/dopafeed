@@ -48,7 +48,7 @@ RSpec.describe "Articles", type: :request do
       card = reader.find("[data-controller='sheet'][data-sheet-start-url-value='#{start_reading_path(reading)}']")
       expect(card).to have_css("h1", text: "読む記事")
       expect(card).to have_text("Ruby Weekly")
-      expect(card).to have_text("レア ・ 完読でレアカード")
+      expect(card).to have_text("レコメンド度 中 ・ 完読でカード")
       expect(card).to have_text("・一\n・二\n・三")
       expect(card).to have_css("a[href='https://example.com/posts/1'][target='_blank'][rel='noopener noreferrer'][data-action='sheet#open']",
                                text: "記事を開く")

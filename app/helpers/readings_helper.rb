@@ -13,7 +13,7 @@ module ReadingsHelper
 
   # @param name [String, nil] 判定中（nil）は段の名を付けない
   def card_name(name)
-    name ? "#{rarity_label(name)}カード" : "カード"
+    name ? "レコメンド度 #{rarity_label(name)}のカード" : "カード"
   end
 
   # 判定を切っている間は、既に付いた段も出さない。段は採点の結果そのものなので、付いた分だけ見せても採点を見せることになる
@@ -64,21 +64,19 @@ module ReadingsHelper
     (names + names.take(1)).map { |name| rarity_label(name) }
   end
 
-  # 枠が決まった後に届いた判定や、境界を変える前の判定は、枠と段が食い違う。その点を添えると「24 点 ノーマル」になる。
+  # 合計点は添えない。点を帯や見出しに出すと、記事の出来を採点して見せることになる。
   #
-  # @return [String, nil] 枠の根拠。判定の無いまま一番下の段に決まった行は、判定できなかったと添える
+  # @return [String, nil] 判定の無いまま一番下の段に決まった行は、計算できなかったと添える
   def judgment_note(reading)
-    judgment = reading.article.judgment
-    if reading.tier.nil? then "判定中"
-    elsif judgment&.judged? then ("#{judgment.total} 点" if judgment.tier == reading.tier)
-    elsif base_rarity?(reading.tier) then "判定できず"
+    if reading.tier.nil? then "計算中"
+    elsif base_rarity?(reading.tier) && !reading.article.judgment&.judged? then "計算できず"
     end
   end
 
-  # @return [String] 例: 合計 24 点 ・ 付け直すとレア
+  # @return [String] 例: 6 項目で 24 / 30 ・ 付け直すとレコメンド度 中
   def radar_caption(reading)
     judgment = reading.article.judgment
-    "合計 #{judgment.total} 点#{" ・ 付け直すと#{rarity_label(judgment.tier)}" unless judgment.tier == reading.tier}"
+    "6 項目で #{judgment.total} / #{ArticleJudgment.max_total}#{" ・ 付け直すとレコメンド度 #{rarity_label(judgment.tier)}" unless judgment.tier == reading.tier}"
   end
 
   def highlight_label(kind, highlights)

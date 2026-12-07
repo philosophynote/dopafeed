@@ -52,7 +52,7 @@ RSpec.describe "Reader", type: :system do
 
     open_source_and_return(first.reading) { make_dwell(first.reading, threshold + 5) }
 
-    expect(page).to have_css("section[aria-label='判定']", text: "ノーマルカードを手に入れた！")
+    expect(page).to have_css("section[aria-label='判定']", text: "レコメンド度 弱のカードを手に入れた！")
     # カードは裏からめくれて表になる。めくりの頭では裏（ロゴ）が手前を向き、表は裏返しで隠れている。めくり終わるまで待ってから次へ
     card = find("section[aria-label='判定'] li.card-reveal")
     expect(card).to have_css("h3", text: "最初の記事")
@@ -106,7 +106,7 @@ RSpec.describe "Reader", type: :system do
     open_source_and_return(article.reading) { make_dwell(article.reading, threshold + 5) }
 
     overlay = find("[data-controller='reveal'][role='dialog']")
-    expect(overlay).to have_text("SS レアカードを手に入れた！")
+    expect(overlay).to have_text("レコメンド度 最強のカードを手に入れた！")
     expect(page.evaluate_script("document.activeElement.textContent")).to eq("閉じる")
     expect(overlay).to have_no_link # 全画面の中のカードは押しても元記事へ飛ばない
     # Tab でも後ろの Reader へ焦点が抜けない

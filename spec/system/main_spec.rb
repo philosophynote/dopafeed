@@ -79,7 +79,7 @@ RSpec.describe "Main", type: :system do
 
       expand("最初の記事")
       detail = find("##{ActionView::RecordIdentifier.dom_id(first, :detail)}")
-      expect(detail).to have_text("判定できず ノーマル ・ 完読でノーマルカード")
+      expect(detail).to have_text("レコメンド度 弱 ・ 計算できず ・ 完読でカード")
       expect(detail).to have_css("section[aria-label='要約']", text: "・一行目")
       link = detail.find_link("記事に遷移", href: first.url)
       expect(link[:target]).to eq("_blank")
@@ -234,7 +234,7 @@ RSpec.describe "Main", type: :system do
       source.close
       switch_to_window(main)
 
-      expect(page).to have_css("section[aria-label='判定']", text: "ノーマルカードを手に入れた！")
+      expect(page).to have_css("section[aria-label='判定']", text: "レコメンド度 弱のカードを手に入れた！")
       expect(find("section[aria-label='今日の進み']")).to have_text("今日のゴール 1 / #{goal}", normalize_ws: true)
       expect(find("section[aria-label='今日の進み']")).to have_text("図鑑 1 枚", normalize_ws: true)
       expect(page).to have_current_path(root_path)
@@ -421,12 +421,12 @@ RSpec.describe "Main", type: :system do
       expect(page).to have_current_path(root_path)
     end
 
-    it "判定済みでレアの記事は、帯が橙で光って点と段を出し、モーダルは出ない" do
+    it "判定済みでレアの記事は、帯が橙で光って段を出し、モーダルは出ない" do
       create(:article_judgment, article: create(:article, title: "当たりの記事", summary: "・当たり"), **scores_for(rare[:name]))
       sign_in
 
       expand("当たりの記事")
-      band = find("[data-tier='#{rare[:name]}']", text: "#{rare[:min_total]} 点 レア ・ 完読でレアカード")
+      band = find("[data-tier='#{rare[:name]}']", text: "レコメンド度 中 ・ 完読でカード")
       expect(band).to have_no_css(".reel")
       expect(band[:class]).to include("tier-glow", "bg-orange-500")
       expect(page).to have_no_css("[role='dialog']")
@@ -440,7 +440,7 @@ RSpec.describe "Main", type: :system do
       sign_in
 
       expand("大当たりの記事")
-      expect(page).to have_css("[data-state='pending']", text: /判定中.*中身で枠が決まる/)
+      expect(page).to have_css("[data-state='pending']", text: /レコメンド度.*計算中/)
       expect(page.evaluate_script("getComputedStyle(document.querySelector('.reel-pending .reel-inner')).animationIterationCount")).to eq("infinite")
       widths = page.evaluate_script("(() => { const reel = document.querySelector('.reel-pending'); return [ reel.scrollWidth, reel.clientWidth ] })()")
       expect(widths.first).to be <= widths.last, "回る札が窓の幅で切れている"
@@ -448,7 +448,7 @@ RSpec.describe "Main", type: :system do
       screenshot!("judging")
 
       judgment_arrives(article, jackpot[:name])
-      band = find("[data-tier='#{jackpot[:name]}']", text: "#{jackpot[:min_total]} 点 SS レア ・ 完読でSS レアカード")
+      band = find("[data-tier='#{jackpot[:name]}']", text: "レコメンド度 最強 ・ 完読でカード")
       expect(band[:class]).to include("tier-glow", "bg-amber-400")
       expect(page).to have_current_path(root_path)
       expect(page).to have_no_text("JACKPOT")
@@ -464,7 +464,7 @@ RSpec.describe "Main", type: :system do
       JS
       expect(sweep).to eq([ Dopamine.settings.dig(:cards, :reveal_duration_ms) ]), "金の光の筋もリールが止まってから走る"
       ax_names = page.driver.browser.execute_cdp("Accessibility.getFullAXTree")["nodes"].filter_map { |node| node.dig("name", "value") }
-      expect(ax_names.grep(/ノーマル.*レア|レア.*ノーマル/m)).to be_empty, "回る途中の札を読み上げない"
+      expect(ax_names.grep(/弱.*強|強.*弱/m)).to be_empty, "回る途中の札を読み上げない"
       screenshot!("jackpot")
     end
 
@@ -485,7 +485,7 @@ RSpec.describe "Main", type: :system do
         source.setAttribute("connected", "")
       JS
 
-      expect(page).to have_css("#rarity_reading_#{reading.id} [data-tier='#{rare[:name]}'] .reel-inner", text: "レア")
+      expect(page).to have_css("#rarity_reading_#{reading.id} [data-tier='#{rare[:name]}'] .reel-inner", text: "中")
       expect(page).to have_no_css("#rarity_reading_#{reading.id} turbo-cable-stream-source", visible: :all)
     end
 
@@ -505,7 +505,7 @@ RSpec.describe "Main", type: :system do
 
       page.driver.browser.execute_cdp("Emulation.setEmulatedMedia", features: [ { name: "prefers-reduced-motion", value: "reduce" } ])
       expand("回らない記事")
-      expect(page).to have_css("li[id^='article_'] [data-state='pending']", text: /判定中/)
+      expect(page).to have_css("li[id^='article_'] [data-state='pending']", text: /計算中/)
       expect(page).to have_no_css("li[id^='article_'] .reel-pending")
       judgment_arrives(second, Dopamine.top_rarity[:name])
       expect(page).to have_css("li[id^='article_'] .reel-gold .reel")

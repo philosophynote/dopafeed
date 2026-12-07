@@ -24,9 +24,9 @@
     <% end %>
     <%= content_tag face, href: ((back ? card_path(card) : article.url) if face == :a), target: ("_blank" if face == :a && !back), rel: ("noopener noreferrer" if face == :a && !back), draggable: "false",
                     class: "absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 text-white [-webkit-tap-highlight-color:transparent] active:bg-black/20" do %>
-      <%# 希少度は読み上げでは「レアカード、」と先に言い、見える方のラベルは重ねて読ませない %>
+      <%# 希少度は読み上げでは「レコメンド度 中のカード、」と先に言い、見える方のラベルは重ねて読ませない %>
       <% unless base_rarity?(tier) %>
-        <% label = tier ? rarity_label(tier) : "判定中" %>
+        <% label = tier ? rarity_label(tier) : "計算中" %>
         <span class="sr-only"><%= tier ? card_name(tier) : label %>、</span>
         <span class="absolute left-1.5 top-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold <%= rarity_tone(tier, base: "bg-gray-200 text-gray-700") %>" data-rarity-label aria-hidden="true"><%= label %></span>
       <% end %>

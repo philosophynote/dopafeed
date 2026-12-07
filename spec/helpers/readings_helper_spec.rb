@@ -8,22 +8,40 @@ RSpec.describe ReadingsHelper do
       end
     end
 
-    it "判定中なら「判定中」、枠が判定の段と同じなら合計点" do
-      expect(helper.judgment_note(reading(tier: nil))).to eq("判定中")
-      expect(helper.judgment_note(reading(tier: names.second, judged_as: names.second))).to eq("#{Dopamine.rarity(names.second)[:min_total]} 点")
-    end
-
-    it "枠が判定の段と食い違う行には点を出さない（境界と合わない「24 点 ノーマル」を見せない）。判定は届いているので「判定できず」とも言わない" do
+    it "計算中なら「計算中」。届いた判定は点を添えない（帯に合計点を出すと記事を採点して見せることになる）" do
+      expect(helper.judgment_note(reading(tier: nil))).to eq("計算中")
+      expect(helper.judgment_note(reading(tier: names.second, judged_as: names.second))).to be_nil
       expect(helper.judgment_note(reading(tier: names.first, judged_as: names.second))).to be_nil
-      expect(helper.judgment_note(reading(tier: names.last, judged_as: names.second))).to be_nil
     end
 
-    it "判定の無い・失敗した記事が一番下の段に決まった行は「判定できず」" do
+    it "判定の無い・失敗した記事が一番下の段に決まった行は「計算できず」" do
       failed = reading(tier: names.first)
       create(:article_judgment, :failed, article: failed.article)
 
-      expect(helper.judgment_note(reading(tier: names.first))).to eq("判定できず")
-      expect(helper.judgment_note(failed)).to eq("判定できず")
+      expect(helper.judgment_note(reading(tier: names.first))).to eq("計算できず")
+      expect(helper.judgment_note(failed)).to eq("計算できず")
+    end
+  end
+
+  it "段の表示名は下から 弱・中・強・最強" do
+    expect(names.map { |name| helper.rarity_label(name) }).to eq(%w[弱 中 強 最強])
+  end
+
+  it "カードの名前はレコメンド度の段を添え、計算中は段を付けない" do
+    expect(helper.card_name(names.last)).to eq("レコメンド度 最強のカード")
+    expect(helper.card_name(nil)).to eq("カード")
+  end
+
+  describe "#radar_caption" do
+    def reading(tier:, judged_as:)
+      create(:reading, :completed, tier: tier).tap { |reading| create(:article_judgment, article: reading.article, **scores_for(judged_as)) }
+    end
+
+    it "6 項目の合計を満点と並べ、枠と判定の段が食い違えば付け直した時のレコメンド度を添える" do
+      total = Dopamine.rarity(names.second)[:min_total]
+
+      expect(helper.radar_caption(reading(tier: names.second, judged_as: names.second))).to eq("6 項目で #{total} / #{ArticleJudgment.max_total}")
+      expect(helper.radar_caption(reading(tier: names.first, judged_as: names.second))).to eq("6 項目で #{total} / #{ArticleJudgment.max_total} ・ 付け直すとレコメンド度 中")
     end
   end
 

@@ -1,6 +1,6 @@
-RSpec.describe "レア度の判定のスイッチ", type: :system do
+RSpec.describe "レコメンド度のスイッチ", type: :system do
   def judgment_switch
-    find("button[role='switch']", text: "レア度の判定")
+    find("button[role='switch']", text: "レコメンド度")
   end
 
   it "設定画面のスイッチは初めはオンで、切ると再読込してもオフのまま残り、入れ直せる" do
@@ -13,7 +13,7 @@ RSpec.describe "レア度の判定のスイッチ", type: :system do
     screenshot!("on")
 
     judgment_switch.click
-    expect(page).to have_css("button[role='switch'][aria-checked='false']", text: "レア度の判定")
+    expect(page).to have_css("button[role='switch'][aria-checked='false']", text: "レコメンド度")
     expect(AppSetting).not_to be_judgments_enabled
 
     visit learning_path
@@ -21,7 +21,7 @@ RSpec.describe "レア度の判定のスイッチ", type: :system do
     screenshot!("off")
 
     judgment_switch.click
-    expect(page).to have_css("button[role='switch'][aria-checked='true']", text: "レア度の判定")
+    expect(page).to have_css("button[role='switch'][aria-checked='true']", text: "レコメンド度")
     expect(AppSetting).to be_judgments_enabled
   end
 
@@ -49,7 +49,7 @@ RSpec.describe "レア度の判定のスイッチ", type: :system do
 
     expect(page).to have_css("li[data-tier]", count: 2)
     expect(page).to have_no_css("[data-rarity-label]")
-    expect(page).to have_no_text("レア")
+    expect(page).to have_no_text("レコメンド度")
     screenshot!("collection")
 
     find("li##{ActionView::RecordIdentifier.dom_id(gold, :card)} a").click

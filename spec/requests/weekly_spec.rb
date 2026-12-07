@@ -33,7 +33,7 @@ RSpec.describe "Weekly", type: :request do
       expect(page).to have_text("11/16 – 11/22")
       expect(page.find("[aria-label='今週の本数']")).to have_text("32 本 読了 先週比 +39%（23 本）", normalize_ws: true)
       expect(page).to have_text("読書時間 2時間40分", normalize_ws: true)
-      expect(page.find("[aria-label='カード']")).to have_text("カード 32 枚 ノーマル 31 ・ レア 0 ・ S レア 0 ・ SS レア 1", normalize_ws: true)
+      expect(page.find("[aria-label='カード']")).to have_text("カード 32 枚 レコメンド度 弱 31 ・ 中 0 ・ 強 0 ・ 最強 1", normalize_ws: true)
       expect(page).to have_text("ひとこと要約 32 本", normalize_ws: true)
       expect(page.find("[aria-label='フィード別']")).to have_text("Zenn 32", normalize_ws: true)
       expect(page.all("[aria-label='曜日別'] li").map { |li| li["aria-label"] }).to eq(%w[月曜 火曜 水曜 木曜 金曜 土曜 日曜].each_with_index.map { |day, i| "#{day} #{i == 2 ? 32 : 0} 本" })
@@ -49,12 +49,12 @@ RSpec.describe "Weekly", type: :request do
       expect(days[3]).to have_css(".text-gray-300", text: "木")
     end
 
-    it "判定中のカードがあれば内訳に「判定中 N」を足す" do
+    it "判定中のカードがあれば内訳に「計算中 N」を足す" do
       complete(noon - 1.hour, tier: nil)
 
       travel_to(noon) { get weekly_path }
 
-      expect(page.find("[aria-label='カード']")).to have_text("SS レア 0 ・ 判定中 1", normalize_ws: true)
+      expect(page.find("[aria-label='カード']")).to have_text("最強 0 ・ 計算中 1", normalize_ws: true)
     end
 
     it "今週は読んだが先週 0 本なら、Weekly も図鑑の 1 行も先週比を出さず「先週 0 本」" do
