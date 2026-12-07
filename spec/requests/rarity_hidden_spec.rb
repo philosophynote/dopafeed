@@ -7,7 +7,7 @@ RSpec.describe "判定をオフにしている間の段", type: :request do
   let(:threshold) { Dopamine.settings.dig(:read, :complete_after_seconds) }
   let(:reset_hour) { Dopamine.settings.dig(:daily_goal, :reset_hour) }
   let(:noon) { Time.zone.local(2026, 11, 18, reset_hour) + 8.hours }
-  let(:rarity_words) { Dopamine.rarity_names.map { |name| ApplicationController.helpers.rarity_label(name) } + [ "判定中", "判定できず" ] }
+  let(:rarity_words) { Dopamine.rarity_names.map { |name| ApplicationController.helpers.rarity_label(name) } + [ "レコメンド度", "計算中", "計算できず" ] }
 
   def page
     Capybara.string(response.body.gsub(%r{</?template>}, ""))

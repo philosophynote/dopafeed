@@ -48,12 +48,12 @@ RSpec.describe "Cards", type: :request do
       back = foil.find("[data-card-back]")
       expect(front[:inert]).to be_nil
       expect(back[:inert]).not_to be_nil, "裏は返すまで読み上げとフォーカスから外す"
-      expect(front.find("[data-rarity-band]")).to have_text("レア")
-      expect(front.find("[data-card-score]")).to have_text("#{rare[:min_total]} / #{ArticleJudgment.max_total}", normalize_ws: true)
+      expect(front.find("[data-rarity-band]")).to have_text("レコメンド度 中", normalize_ws: true)
+      expect(front.find("[data-card-score]")).to have_text("6 項目で #{rare[:min_total]} / #{ArticleJudgment.max_total}", normalize_ws: true)
       expect(front).to have_css("h1", text: "裏を見る記事")
       expect(front).to have_text(reading.article.feed.title)
       expect(page).to have_text("10月6日（火）に読了")
-      expect(page).to have_no_text("#{rare[:min_total]} 点 ・ レアカード", normalize_ws: true), "段と点はカードの帯と札が見せる"
+      expect(page).to have_no_text("レコメンド度 中のカード", normalize_ws: true), "段と点はカードの帯と札が見せる"
 
       points = reading.article.judgment.points
       label = ArticleJudgment::AXES.map { |axis| "#{I18n.t(axis, scope: "judgment.axes", locale: :ja)} #{points[axis]}" }.join("、")
@@ -65,7 +65,7 @@ RSpec.describe "Cards", type: :request do
       expect(chart.find("polygon[data-radar-area]")[:class]).to include("foil-radar-area"), "裏のレーダーは段の箔の色で塗る"
       expect(chart.all("circle").map { |dot| [ dot[:cx].to_f, dot[:cy].to_f ] }).to eq(helper.radar_vertices(points.values))
       expect(chart.all("text").map { |text| text.text(normalize_ws: true) }).to eq(points.map { |axis, point| "#{I18n.t(axis, scope: "judgment.axes", locale: :ja)} #{point}" })
-      expect(back).to have_css("figcaption", text: "合計 #{rare[:min_total]} 点")
+      expect(back).to have_css("figcaption", text: "6 項目で #{rare[:min_total]} / #{ArticleJudgment.max_total}")
       expect(back.find("h2")).to have_text("3行要約")
       expect(back.all("li").map(&:text)).to eq(%w[一行目の主張 二行目の根拠 三行目の得るもの]), "行頭の「・」と空行は外す"
       expect(page.find("nav").find_link("図鑑")["aria-current"]).to eq("page")
@@ -84,36 +84,36 @@ RSpec.describe "Cards", type: :request do
       expect(foil.find("[data-card-front]")[:class].split).to include(Object.new.extend(CollectionHelper).feed_tone(plain.article.feed)), "地の色が無いと白い文字が灰の地に乗って読めない"
     end
 
-    it "ノーマルのカードにも段の帯を出す" do
+    it "一番下の段のカードにも段の帯を出す" do
       get card_path(card(tier: names.first, judged_as: names.first))
 
-      expect(page.find("[data-foil-card] [data-rarity-band]")).to have_text("ノーマル")
+      expect(page.find("[data-foil-card] [data-rarity-band]")).to have_text("弱")
       expect(page.find("[data-foil-card]")[:"data-foil"]).to eq("base")
       expect(page).to have_css("[data-card-score]")
     end
 
-    it "判定できなかった記事のカードは、点の札と図を出さずに理由を出す。判定中のカードは帯が「判定中」で、届くのを待つと出す" do
+    it "判定できなかった記事のカードは、点の札と図を出さずに理由を出す。判定中のカードは帯が「計算中」で、届くのを待つと出す" do
       get card_path(card(tier: names.first))
-      expect(page.find("[data-rarity-band]")).to have_text("ノーマル")
+      expect(page.find("[data-rarity-band]")).to have_text("弱")
       expect(page).to have_no_css("[data-card-score]")
       expect(page).to have_no_css("svg[role='img']")
-      expect(page.find("[data-card-back]")).to have_text("この記事は判定できなかったので、点はありません。")
+      expect(page.find("[data-card-back]")).to have_text("この記事はレコメンド度を計算できなかったので、点はありません。")
 
       get card_path(card(tier: nil))
       expect(page.find("[data-foil-card]")[:"data-foil"]).to eq("pending")
-      expect(page.find("[data-rarity-band]")).to have_text("判定中")
+      expect(page.find("[data-rarity-band]")).to have_text("計算中")
       expect(page).to have_no_css("[data-card-score]")
       expect(page).to have_no_css("svg[role='img']")
-      expect(page.find("[data-card-back]")).to have_text("判定が届くと、6 軸の点がここに出ます。")
+      expect(page.find("[data-card-back]")).to have_text("計算が終わると、6 項目の点がここに出ます。")
     end
 
-    it "枠と判定の段が食い違うカードは点の札を出さず（「24 / 30 ノーマル」を見せない）、図に付け直した時の段を添える" do
+    it "枠と判定の段が食い違うカードは点の札を出さず（「24 / 30 弱」を見せない）、図に付け直した時の段を添える" do
       get card_path(card(tier: names.first, judged_as: rare[:name]))
 
-      expect(page.find("[data-rarity-band]")).to have_text("ノーマル")
+      expect(page.find("[data-rarity-band]")).to have_text("弱")
       expect(page).to have_no_css("[data-card-score]")
-      expect(page).to have_no_text("判定できず")
-      expect(page.find("[data-card-back]")).to have_css("figcaption", text: "合計 #{rare[:min_total]} 点 ・ 付け直すとレア")
+      expect(page).to have_no_text("計算できず")
+      expect(page.find("[data-card-back]")).to have_css("figcaption", text: "6 項目で #{rare[:min_total]} / #{ArticleJudgment.max_total} ・ 付け直すとレコメンド度 中")
     end
 
     it "要約が無い（まだ・失敗した）記事のカードの裏には、要約の箱を出さない" do

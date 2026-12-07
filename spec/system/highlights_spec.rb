@@ -151,13 +151,13 @@ RSpec.describe "区切りの見せ場", type: :system do
     reading.update_columns(opened_at: Time.current - threshold - 5)
     click_on "読み終えた"
 
-    overlay = find("[role='dialog'][aria-label='SS レアカードの開封']")
+    overlay = find("[role='dialog'][aria-label='レコメンド度 最強のカードの開封']")
     expect(overlay.find("[data-highlight-rest]")).to have_text("NEW RECORD! 4 連続 ・ 4 連続！")
     expect(folded_to_one_line?(overlay.find("[data-highlight-rest]"))).to be(true), "重なりが多くても 1 行に収める"
     screenshot!("gold")
     overlay.click
     expect(banner["data-highlight"]).to eq("new_record")
-    expect(banner.find("[data-highlight-rest]")).to have_text("SS レアカード！ ・ 4 連続！")
+    expect(banner.find("[data-highlight-rest]")).to have_text("レコメンド度 最強！ ・ 4 連続！")
     expect(folded_to_one_line?(banner.find("[data-highlight-rest]"))).to be(true), "重なりが多くても 1 行に収める"
   end
 

@@ -35,20 +35,20 @@ RSpec.describe "Saved から読む", type: :system do
     click_on "読む"
     expect(page).to have_current_path(read_article_path(article))
     expect(page).to have_no_css("[role='dialog']")
-    expect(page).to have_css("[data-state='pending']", text: /判定中.*中身で枠が決まる/)
+    expect(page).to have_css("[data-state='pending']", text: /レコメンド度.*計算中/)
     expect(article.reload.reading.returned_at).to be_nil
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
     screenshot!("judging")
 
     judgment_arrives(article, rare[:name])
-    band = find("[data-tier='#{rare[:name]}']", text: "#{rare[:min_total]} 点 レア ・ 完読でレアカード")
+    band = find("[data-tier='#{rare[:name]}']", text: "レコメンド度 中 ・ 完読でカード")
     expect(band).to have_css(".reel-inner")
     page.evaluate_async_script("const done = arguments[0]; Promise.all(document.querySelector('.reel-inner').getAnimations({ subtree: true }).map((a) => a.finished)).then(() => done(true))")
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
     screenshot!("reader")
 
     page.refresh
-    expect(find("[data-tier='#{rare[:name]}']", text: "#{rare[:min_total]} 点 レア")).to have_no_css(".reel-inner")
+    expect(find("[data-tier='#{rare[:name]}']", text: "レコメンド度 中")).to have_no_css(".reel-inner")
   end
 
   it "判定中のまま完読すると、破線の枠のカードで区切り、判定が届くと見出しとカードの枠が届いた段に替わり、6 軸のレーダーが出る。頂点でも全画面は出ない" do
@@ -59,18 +59,18 @@ RSpec.describe "Saved から読む", type: :system do
     complete_in_reader(article)
 
     divider = find("section[aria-label='判定']")
-    expect(divider).to have_text("読了 ・ 判定中")
+    expect(divider).to have_text("読了 ・ 計算中")
     expect(divider).to have_text("カードを手に入れた！")
-    expect(divider).to have_css("li.border-dashed[data-tier=''] [data-rarity-label]", text: "判定中")
+    expect(divider).to have_css("li.border-dashed[data-tier=''] [data-rarity-label]", text: "計算中")
     page.evaluate_async_script("const done = arguments[0]; Promise.all(document.querySelector('section[aria-label=判定] li.card-reveal').getAnimations().map((a) => a.finished)).then(() => done(true))")
     screenshot!("judging_divider")
 
     judgment_arrives(article, jackpot[:name])
-    expect(divider).to have_text("読了 ・ #{jackpot[:min_total]} 点")
-    expect(divider).to have_text("SS レアカードを手に入れた！")
-    expect(divider).to have_css("li.border-amber-400[data-tier='#{jackpot[:name]}'] [data-rarity-label]", text: "SS レア")
+    expect(divider).to have_no_text("読了 ・ ")
+    expect(divider).to have_text("レコメンド度 最強のカードを手に入れた！")
+    expect(divider).to have_css("li.border-amber-400[data-tier='#{jackpot[:name]}'] [data-rarity-label]", text: "最強")
     expect(divider).to have_css("svg[role='img'] polygon[data-radar-area]")
-    expect(divider).to have_css("figcaption", text: "合計 #{jackpot[:min_total]} 点")
+    expect(divider).to have_css("figcaption", text: "6 項目で #{jackpot[:min_total]} / #{ArticleJudgment.max_total}")
     expect(page).to have_no_css("[role='dialog']")
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
     page.execute_script("document.querySelector('section[aria-label=判定] figure').scrollIntoView({ block: 'center' })")
@@ -85,7 +85,7 @@ RSpec.describe "Saved から読む", type: :system do
     click_on "読む"
     reading = complete_in_reader(article)
     divider = find("section[aria-label='判定']")
-    expect(divider).to have_text("読了 ・ 判定中")
+    expect(divider).to have_text("読了 ・ 計算中")
     find("#rarity_reading_#{reading.id} turbo-cable-stream-source[connected]", visible: :all)
 
     create(:article_judgment, article: article, **scores_for(rare[:name]))
@@ -97,10 +97,10 @@ RSpec.describe "Saved から読む", type: :system do
     JS
 
     expect(page).to have_css("#rarity_reading_#{reading.id} [data-tier='#{rare[:name]}']")
-    expect(divider).to have_text("読了 ・ #{rare[:min_total]} 点")
-    expect(divider).to have_text("レアカードを手に入れた！")
-    expect(divider).to have_css("li[data-tier='#{rare[:name]}'] [data-rarity-label]", text: "レア")
-    expect(divider).to have_css("figcaption", text: "合計 #{rare[:min_total]} 点")
+    expect(divider).to have_no_text("読了 ・ ")
+    expect(divider).to have_text("レコメンド度 中のカードを手に入れた！")
+    expect(divider).to have_css("li[data-tier='#{rare[:name]}'] [data-rarity-label]", text: "中")
+    expect(divider).to have_css("figcaption", text: "6 項目で #{rare[:min_total]} / #{ArticleJudgment.max_total}")
     expect(page).to have_no_css("turbo-frame turbo-stream", visible: :all)
   end
 
@@ -111,7 +111,7 @@ RSpec.describe "Saved から読む", type: :system do
 
     click_on "読む"
     expect(page).to have_current_path(read_article_path(article))
-    expect(page).to have_css("[data-tier='#{jackpot[:name]}']", text: "SS レア ・ 完読でSS レアカード")
+    expect(page).to have_css("[data-tier='#{jackpot[:name]}']", text: "レコメンド度 最強 ・ 完読でカード")
     expect(page).to have_no_css("[role='dialog']")
 
     page.go_back
@@ -134,7 +134,7 @@ RSpec.describe "Saved から読む", type: :system do
     switch_to_window(reader)
     # 金は全画面で開封し、どこを押しても閉じる。閉じた後も区切りのSS レアカードは残る
     overlay = find("[data-controller='reveal'][role='dialog']")
-    expect(overlay).to have_text("SS レアカードを手に入れた！")
+    expect(overlay).to have_text("レコメンド度 最強のカードを手に入れた！")
     expect(overlay).to have_css("li.card-reveal[data-tier='#{jackpot[:name]}'] h3", text: "読む記事")
     page.evaluate_async_script("const done = arguments[0]; Promise.all(document.querySelector('[data-controller=reveal] li.card-reveal').getAnimations().map((a) => a.finished)).then(() => done(true))")
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
@@ -142,7 +142,7 @@ RSpec.describe "Saved から読む", type: :system do
     expect(page.evaluate_script("document.activeElement.textContent")).to eq("閉じる")
     overlay.find("p", text: "JACKPOT").click # ボタン以外のどこを押しても閉じる
     expect(page).to have_no_css("[data-controller='reveal'][role='dialog']")
-    expect(page).to have_css("section[aria-label='判定']", text: "SS レアカードを手に入れた！")
+    expect(page).to have_css("section[aria-label='判定']", text: "レコメンド度 最強のカードを手に入れた！")
     expect(page).to have_css("section[aria-label='判定'] li[data-tier='#{jackpot[:name]}'] h3", text: "読む記事")
     expect(article.reading.reload).to be_completed
   end

@@ -52,7 +52,7 @@ RSpec.describe "効果音", type: :system do
 
     expand("通常の記事")
     judgment_arrives(common_article, common)
-    expect(page).to have_css("[data-tier='#{common}'] .reel-inner", text: "ノーマル")
+    expect(page).to have_css("[data-tier='#{common}'] .reel-inner", text: "弱")
     sleep 0.3
     expect(sfx_log).to eq(%w[tap rare tap])
   end
@@ -160,7 +160,7 @@ RSpec.describe "効果音", type: :system do
     judgment_arrives(article, jackpot)
     expect(wait_for_sfx(2)).to eq(%w[tap gold]) # 帯のリールが止まった瞬間
     read_in_list("金の記事", dwell: threshold + 5)
-    expect(page).to have_css("section[aria-label='判定']", text: "SS レアカードを手に入れた！")
+    expect(page).to have_css("section[aria-label='判定']", text: "レコメンド度 最強のカードを手に入れた！")
     expect(wait_for_sfx(3)).to eq(%w[tap gold fanfare])
   end
 
@@ -176,14 +176,14 @@ RSpec.describe "効果音", type: :system do
     click_on "閉じる"
     expect(page).to have_current_path(root_path)
     page.go_back
-    expect(page).to have_css("[data-tier='#{rare}']", text: "レア ・ 完読でレアカード")
+    expect(page).to have_css("[data-tier='#{rare}']", text: "レコメンド度 中 ・ 完読でカード")
     sleep 0.3
     expect(sfx_log).to eq(%w[tap rare]), "履歴で戻った Reader の帯は鳴り直さない"
     expect(page.evaluate_script("document.getAnimations().filter((a) => a.playState === 'running').length")).to eq(0), "履歴で戻った Reader の帯は回り直さない"
 
     read_from_saved(common_article)
     judgment_arrives(common_article, common)
-    expect(page).to have_css("[data-tier='#{common}'] .reel-inner", text: "ノーマル")
+    expect(page).to have_css("[data-tier='#{common}'] .reel-inner", text: "弱")
     sleep 0.3
     expect(sfx_log).to eq(%w[tap rare tap])
   end
@@ -223,7 +223,7 @@ RSpec.describe "効果音", type: :system do
     reading.update_columns(opened_at: Time.current - threshold - 5)
     click_on "読み終えた"
 
-    expect(page).to have_css("[role='dialog'][aria-label='SS レアカードの開封']")
+    expect(page).to have_css("[role='dialog'][aria-label='レコメンド度 最強のカードの開封']")
     expect(wait_for_sfx(3)).to eq(%w[tap gold fanfare])
   end
 

@@ -2,10 +2,10 @@
 ja:
   dopamine:
     rarities:
-      normal: ノーマル
-      rare: レア
-      s_rare: S レア
-      ss_rare: SS レア
+      normal: 弱
+      rare: 中
+      s_rare: 強
+      ss_rare: 最強
   judgment:
     axes:
       originality: 独自性

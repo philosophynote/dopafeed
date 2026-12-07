@@ -18,12 +18,13 @@
       <% if tier.nil? %>
         <%# 回る札は ::before に積む（実の要素に置くと、文字にも読み上げにも札が混じる） %>
         <% labels = pending_reel_labels %>
-        判定中 <span class="reel reel-pending" aria-hidden="true" data-reel="<%= labels.join("\n") %>" style="--reel-steps: <%= labels.size %>"><span class="reel-inner" data-reel="<%= labels.join("\n") %>">&nbsp;</span></span> ・ 中身で枠が決まる
+        レコメンド度 <span class="reel reel-pending" aria-hidden="true" data-reel="<%= labels.join("\n") %>" style="--reel-steps: <%= labels.size %>"><span class="reel-inner" data-reel="<%= labels.join("\n") %>">&nbsp;</span></span> ・ 計算中
       <% else %>
         <%= sfx_cue(rarity_cue(tier), delay: duration) if stop %>
         <% label = rarity_label(tier) %>
         <% label = tag.span(tag.span(label, class: "reel-inner", data: { reel: reel_labels(tier).join("\n") }), class: "reel", style: "--reel-steps: #{reel_labels(tier).size}; --reel-duration: #{duration}ms") if stop %>
-        <%= safe_join([ judgment_note(reading), label ].compact, " ") %> ・ 完読で<%= card_name(tier) %>
+        <% note = judgment_note(reading) %>
+        レコメンド度 <%= label %><%= " ・ #{note}" if note %> ・ 完読でカード
       <% end %>
     </p>
     <%# 頂点のコインは、帯のある欄の中だけで降らせる（一覧では全画面を出さない。ADR 0019） %>

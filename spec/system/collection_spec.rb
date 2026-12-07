@@ -57,17 +57,17 @@ RSpec.describe "Collection", type: :system do
       sign_in
       visit collection_path
 
-      expect(find("[aria-label='内訳']")).to have_text("ノーマル 1 ・ レア 1 ・ S レア 1 ・ SS レア 1 ・ 判定中 1", normalize_ws: true)
+      expect(find("[aria-label='内訳']")).to have_text("レコメンド度 弱 1 ・ 中 1 ・ 強 1 ・ 最強 1 ・ 計算中 1", normalize_ws: true)
       frames = page.evaluate_script("Array.from(document.querySelectorAll('li[data-tier]')).map(li => [ getComputedStyle(li).borderTopStyle, getComputedStyle(li).borderTopColor ])")
       expect(frames.map(&:first)).to eq(%w[solid solid solid solid dashed])
       expect(frames.map(&:last).uniq.size).to eq(5), "枠の色が段ごとに違わない: #{frames.inspect}"
-      expect(page).to have_css("li[data-tier=''] [data-rarity-label]", text: "判定中")
+      expect(page).to have_css("li[data-tier=''] [data-rarity-label]", text: "計算中")
       expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
       screenshot!("tiers")
     end
   end
 
-  it "拡大したカードの箔の枠は段ごとに違う色で判定中は破線、ノーマルにも段の帯が出て 1 行に収まる" do
+  it "拡大したカードの箔の枠は段ごとに違う色で判定中は破線、一番下の段にも段の帯が出て 1 行に収まる" do
     readings = [ *Dopamine.rarity_names, nil ].map do |tier|
       card(title: "#{tier || "判定中"} のカード", completed_at: 1.hour.ago, tier: tier, image_url: sample_image_path).tap do |reading|
         create(:article_judgment, article: reading.article, **scores_for(tier)) if tier
@@ -78,7 +78,7 @@ RSpec.describe "Collection", type: :system do
     frames = readings.map do |reading|
       visit card_path(reading)
       band = find("[data-foil-card] [data-rarity-band]")
-      expect(band).to have_text(reading.tier ? I18n.t("dopamine.rarities.#{reading.tier}", locale: :ja) : "判定中")
+      expect(band).to have_text(reading.tier ? I18n.t("dopamine.rarities.#{reading.tier}", locale: :ja) : "計算中")
       line_height = page.evaluate_script("parseFloat(getComputedStyle(arguments[0]).lineHeight)", band.native)
       expect(page.evaluate_script("arguments[0].getBoundingClientRect().height", band.native)).to be < line_height * 2, "帯が折り返している"
       screenshot!("card-#{reading.tier || "pending"}")

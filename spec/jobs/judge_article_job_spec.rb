@@ -29,8 +29,8 @@ RSpec.describe JudgeArticleJob, type: :job do
       expect { described_class.perform_now(article) }.to have_broadcasted_to(stream).with { |html|
         # turbo-stream の中身は <template> に包まれ、HTML4 の parser は template の子を捨てるので外して読む
         band = Capybara.string(html.gsub(%r{</?template>}, "")).find("turbo-stream[action='replace'][target='rarity_reading_#{article.reading.id}']")
-        expect(band).to have_css("[data-tier='#{rare}'][data-state='ready']", text: "24 点 レア ・ 完読でレアカード".sub("24", Dopamine.rarity(rare)[:min_total].to_s))
-        expect(band).to have_css(".reel-inner", text: "レア")
+        expect(band).to have_css("[data-tier='#{rare}'][data-state='ready']", text: "レコメンド度 中 ・ 完読でカード")
+        expect(band).to have_css(".reel-inner", text: "中")
         expect(band).to have_css("[data-sfx-cue-value='rare']", visible: :all)
         expect(band).to have_no_css("turbo-cable-stream-source", visible: :all)
       }

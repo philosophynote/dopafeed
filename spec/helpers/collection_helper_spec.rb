@@ -34,6 +34,13 @@ RSpec.describe CollectionHelper do
     end
   end
 
+  describe "#rarity_breakdown" do
+    it "レコメンド度の段ごとの枚数を下から並べ、計算中はあるときだけ足す" do
+      expect(helper.rarity_breakdown({ names.first => 3, names.last => 1 })).to eq("レコメンド度 弱 3 ・ 中 0 ・ 強 0 ・ 最強 1")
+      expect(helper.rarity_breakdown({ nil => 1 })).to eq("レコメンド度 弱 0 ・ 中 0 ・ 強 0 ・ 最強 0 ・ 計算中 1")
+    end
+  end
+
   describe "#card_summary_lines" do
     it "要約の各行から行頭の「・」と前後の空白を外し、空行を捨てる" do
       article = build(:article, summary: "・一行目\n ・ 二行目 \n\n三行目\n")
