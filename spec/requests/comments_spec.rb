@@ -51,17 +51,78 @@ RSpec.describe "Comments", type: :request do
       expect(page).to have_text("AI による解説です。内容は確かめてからお使いください")
     end
 
-    it "押すと有効な人から 3 人を選んで書いている途中の行を作り、1 人 1 本ずつ Job を積み、3 人のカードと購読を返す" do
+    it "押すと有効な人から 3 人を選んで行を作り、欄の先頭の 1 人だけ Job を積み、残りは順番待ちのカードで返す（購読つき）" do
       post article_comments_path(article), as: :turbo_stream
 
-      rows = article.persona_comments.to_a
+      rows = article.persona_comments.order(:id).to_a
       expect(rows.size).to eq(3)
-      expect(rows.map(&:state)).to all(eq(:writing))
-      expect(enqueued_slugs).to match_array(rows.map(&:persona_id))
+      expect(rows.map(&:state)).to eq(%i[writing waiting waiting])
+      expect(enqueued_slugs).to eq([ rows.first.persona_id ])
       expect(response.media_type).to eq("text/vnd.turbo-stream.html")
-      expect(shown_names).to match_array(rows.map(&:persona_id))
-      expect(response.body.scan("書いています").size).to eq(3)
+      expect(shown_names).to eq(rows.map(&:persona_id))
+      expect(page.find("[data-persona-id='#{rows.first.persona_id}']")).to have_text("書いています")
+      expect(page).to have_css("li[data-state='waiting']", text: "順番を待っています", count: 2)
       expect(response.body).to include("turbo-cable-stream-source")
+    end
+
+    it "書いている途中に「別の 3 人を見る」を押すと、新しい組の先頭をすぐ積む（前の組の人は欄に出ないので待たない）" do
+      post article_comments_path(article)
+      first = article.persona_comments.order(:id).pluck(:persona_id)
+      clear_enqueued_jobs
+
+      post article_comments_path(article, except: first.join(",")), as: :turbo_stream
+
+      expect(enqueued_slugs).to eq([ shown_names.first ])
+      expect(enqueued_slugs & first).to be_empty
+      expect(page).to have_css("li[data-state='waiting']", count: 2)
+    end
+
+    it "順番が来なかった人だけの保存済みの組に組み替えると、その組の先頭を積む" do
+      comments[:personas_shown] = 2
+      save(article, %w[oda-nobunaga joseph-stalin])
+      article.persona_comments.update_all(shown_at: Time.current)
+      waiting = %w[mao-zedong shuzo-matsuoka].map { |slug| article.persona_comments.create!(persona_id: slug) }
+      allow(Claude::Budget).to receive(:new).and_return(instance_double(Claude::Budget, exhausted?: true, remaining: 0))
+
+      post article_comments_path(article, except: "oda-nobunaga,joseph-stalin"), as: :turbo_stream
+
+      expect(shown_names).to match_array(waiting.map(&:persona_id))
+      expect(enqueued_slugs.size).to eq(1)
+      expect(page).to have_css("li[data-state='writing']", count: 1)
+      expect(page).to have_css("li[data-state='waiting']", count: 1)
+    end
+
+    it "書いている人がいないまま順番待ちが残っていれば（積む連鎖が切れた）、欄を取り直したときに組の先頭を積む。書いている人がいれば積まない" do
+      now = Time.current
+      written = article.persona_comments.create!(persona_id: "oda-nobunaga", body: "書けた", shown_at: now, queued_at: now)
+      waiting = %w[mao-zedong joseph-stalin].map { |slug| article.persona_comments.create!(persona_id: slug, shown_at: now) }
+
+      get article_comments_path(article)
+
+      expect(enqueued_slugs).to eq([ waiting.first.persona_id ])
+      expect(page.find("[data-persona-id='#{waiting.first.persona_id}']")).to have_text("書いています")
+      expect(page.find("[data-persona-id='#{waiting.last.persona_id}']")).to have_text("順番を待っています")
+
+      get article_comments_path(article)
+      expect(enqueued_slugs.size).to eq(1)
+      expect(written.reload.state).to eq(:written)
+    end
+
+    it "誰かが書いている間の「もう一度」は順番待ちに戻すだけで積まない。誰も書いていなければすぐ積む" do
+      now = Time.current
+      writing = article.persona_comments.create!(persona_id: "oda-nobunaga", shown_at: now, queued_at: now)
+      failed = article.persona_comments.create!(persona_id: "mao-zedong", shown_at: now, queued_at: now, failed_at: now, error: "応答の形式が不正")
+
+      expect { post retry_article_comments_path(article, persona_comment_id: failed.id), as: :turbo_stream }
+        .to have_broadcasted_to(stream).with(a_string_including("順番を待っています"))
+      expect(failed.reload.state).to eq(:waiting)
+      expect(enqueued_slugs).to be_empty
+
+      writing.update!(body: "書けた")
+      failed.update!(failed_at: Time.current, error: "応答の形式が不正")
+      post retry_article_comments_path(article, persona_comment_id: failed.id), as: :turbo_stream
+      expect(failed.reload.state).to eq(:writing)
+      expect(enqueued_slugs).to eq([ "mao-zedong" ])
     end
 
     it "読み直しても、書いている途中の人の枠を同じ顔ぶれで出す" do
@@ -71,7 +132,8 @@ RSpec.describe "Comments", type: :request do
       get article_comments_path(article)
 
       expect(shown_names).to match_array(slugs)
-      expect(page).to have_css("li[data-state='writing']", count: 3)
+      expect(page).to have_css("li[data-state='writing']", count: 1)
+      expect(page).to have_css("li[data-state='waiting']", count: 2)
     end
 
     it "最初の「コメントを見る」を二度送っても（二つのタブなど）、2 回目は今の組を返し、行も Job も増やさない" do
@@ -81,7 +143,7 @@ RSpec.describe "Comments", type: :request do
       post article_comments_path(article), as: :turbo_stream
 
       expect(article.persona_comments.count).to eq(3)
-      expect(enqueued_slugs.size).to eq(3)
+      expect(enqueued_slugs.size).to eq(1)
       expect(shown_names).to match_array(first)
     end
 
@@ -108,7 +170,8 @@ RSpec.describe "Comments", type: :request do
 
       post article_comments_path(article, except: first.join(",")), as: :turbo_stream
 
-      expect(enqueued_slugs.size).to eq(3)
+      expect(article.persona_comments.count).to eq(6)
+      expect(enqueued_slugs.size).to eq(1)
       expect(shown_names.size).to eq(3)
     end
 
@@ -128,15 +191,16 @@ RSpec.describe "Comments", type: :request do
       clear_enqueued_jobs
 
       post article_comments_path(article, except: first.join(",")), as: :turbo_stream
-      second = enqueued_slugs
+      second = article.persona_comments.where(body: nil).pluck(:persona_id)
       expect(second.size).to eq(3)
       expect(second & first).to be_empty
       expect(shown_names).to match_array(second)
+      expect(second).to include(*enqueued_slugs)
       article.persona_comments.update_all(body: "書けた")
       clear_enqueued_jobs
 
       post article_comments_path(article, except: second.join(",")), as: :turbo_stream
-      third = enqueued_slugs
+      third = article.persona_comments.where(body: nil).pluck(:persona_id)
       expect(third).to match_array(Persona.enabled.map(&:slug) - first - second)
       expect(shown_names.size).to eq(3)
       expect(shown_names).to include(*third)
@@ -277,7 +341,7 @@ RSpec.describe "Comments", type: :request do
       allow(Comments::CommentPersonaJob).to receive(:perform_later).and_return(false)
 
       expect { post retry_article_comments_path(article, persona_comment_id: failed.id), as: :turbo_stream }
-        .to have_broadcasted_to(stream).with(a_string_including("もう一度"))
+        .to have_broadcasted_to(stream).with(a_string_including("もう一度")).at_least(:once)
 
       expect(failed.reload).to have_attributes(state: :failed, error: "Job を積めなかった")
     end
@@ -292,7 +356,7 @@ RSpec.describe "Comments", type: :request do
     end
 
     it "yml の comments.stale_after_seconds より古い書いている途中は失敗として「もう一度」を出し、押すと積み直す。鍵が無ければ書いている途中のまま" do
-      stuck = article.persona_comments.create!(persona_id: "mao-zedong")
+      stuck = article.persona_comments.create!(persona_id: "mao-zedong", queued_at: 2.hours.ago)
       stuck.update_columns(updated_at: 2.hours.ago)
 
       get article_comments_path(article)
@@ -397,7 +461,7 @@ RSpec.describe "Comments", type: :request do
       expect(response.body).to include("口を出せませんでした", "もう一度")
     end
 
-    it "キューへの登録が例外で失敗した人だけ失敗にして「もう一度」を出し、他の人は積む" do
+    it "キューへの登録が例外で失敗した人だけ失敗にして「もう一度」を出し、次の人を積む" do
       calls = 0
       allow(Comments::CommentPersonaJob).to receive(:perform_later).and_wrap_original do |original, *args|
         calls += 1
@@ -406,9 +470,9 @@ RSpec.describe "Comments", type: :request do
 
       post article_comments_path(article), as: :turbo_stream
 
-      expect(article.persona_comments.map(&:state).tally).to eq(failed: 1, writing: 2)
+      expect(article.persona_comments.map(&:state).tally).to eq(failed: 1, writing: 1, waiting: 1)
       expect(article.persona_comments.find(&:failed?).error).to eq("Job を積めなかった")
-      expect(enqueued_slugs.size).to eq(2)
+      expect(enqueued_slugs.size).to eq(1)
       expect(response.body).to include("口を出せませんでした", "もう一度")
     end
 
@@ -422,7 +486,7 @@ RSpec.describe "Comments", type: :request do
     end
 
     it "書いている途中の人は、その Job が最後の 1 回を使って上限に達しても「書いています」のまま" do
-      article.persona_comments.create!(persona_id: "oda-nobunaga")
+      article.persona_comments.create!(persona_id: "oda-nobunaga", queued_at: Time.current)
       allow(Claude::Budget).to receive(:new).and_return(instance_double(Claude::Budget, exhausted?: true, remaining: 0))
 
       get article_comments_path(article)
@@ -434,7 +498,7 @@ RSpec.describe "Comments", type: :request do
       post article_comments_path(article)
 
       expect(response).to redirect_to(article_comments_path(article))
-      expect(enqueued_slugs.size).to eq(3)
+      expect(enqueued_slugs.size).to eq(1)
     end
 
     it "書き上がった人は名前・肩書き・AI・本文つきで出し、注記も出す" do
@@ -507,7 +571,8 @@ RSpec.describe "Comments", type: :request do
       expect(shown_names).to be_empty
 
       post article_comments_path(article)
-      expect(enqueued_slugs.size).to eq(3)
+      expect(article.persona_comments.where(body: nil).count).to eq(3)
+      expect(enqueued_slugs.size).to eq(1)
       expect(enqueued_slugs).not_to include("oda-nobunaga")
     end
 

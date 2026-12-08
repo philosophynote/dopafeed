@@ -22,8 +22,12 @@ class PersonaComment < ApplicationRecord
 
   # 押したときの組の人。外した人も含めるのは、外す前に描いた欄からの押下を古い押下と見分けないため
   def self.recorded_lineup(article)
+    recorded_group(article).map(&:persona_id)
+  end
+
+  def self.recorded_group(article)
     shown_at = article.persona_comments.maximum(:shown_at)
-    shown_at ? article.persona_comments.where(shown_at:).pluck(:persona_id) : []
+    shown_at ? article.persona_comments.where(shown_at:).to_a : []
   end
 
   # 直前の組の人は、他の人で足りないときだけ使う（人物を外した後に欠けた組を出さないため）。
@@ -35,22 +39,40 @@ class PersonaComment < ApplicationRecord
 
   def self.ordered(comments)
     unfinished, written = comments.partition { |comment| !comment.written? }
-    unfinished.sort_by { |comment| [ comment.writing? ? 0 : 1, -comment.updated_at.to_f ] } + written.shuffle
+    unfinished.sort_by { |comment| [ UNFINISHED_ORDER.fetch(comment.state), -comment.updated_at.to_f ] } + written.shuffle
   end
   private_class_method :ordered
+
+  UNFINISHED_ORDER = { writing: 0, waiting: 1, failed: 2 }.freeze
+  private_constant :UNFINISHED_ORDER
+
+  # 同時に流れる本文を並べて追うのは読みづらいので、欄に出ている組では一人ずつ書く。
+  # 前の組の人を数えないのは、そこで止まった行は「もう一度」を出せず、利用者が直せないまま順番を止めるため。
+  # 押した組の中で外した人は数える。書いている途中に戻すと組に戻り、次の人と二人同時に流れる。
+  # 組の外の順番待ちを書かないのは、欄に出ない人に上限を使わないため
+  def self.next_in_line(article)
+    article.with_lock do
+      shown = lineup(article)
+      next if (shown + recorded_group(article)).any?(&:writing?)
+
+      shown.find(&:waiting?)&.tap { |comment| comment.update!(queued_at: Time.current) }
+    end
+  end
 
   def state
     return :written if body?
     return :failed if failed_at? || stale?
+    return :waiting if queued_at.nil?
 
     :writing
   end
 
   # Job が記録の前に止まると（旧版のワーカーが取った、プロセスが落ちたなど）、本文も失敗も書かれずに残る。
-  # 頼み直せるよう、yml の秒数より古い書いている途中は失敗として扱う。鍵が無ければ扱いを変えない
+  # 頼み直せるよう、yml の秒数より古い書いている途中は失敗として扱う。鍵が無ければ扱いを変えない。
+  # 順番待ちは前の人を待っているだけなので数えない
   def stale?
     after = Dopamine.settings.dig(:comments, :stale_after_seconds)
-    after.present? && updated_at.present? && updated_at < after.seconds.ago
+    after.present? && queued_at.present? && updated_at.present? && updated_at < after.seconds.ago
   end
 
   # 頼み直しは失敗の記録を消さずに頼んだ時刻を進めるので、新しい方で決める。
@@ -86,4 +108,6 @@ class PersonaComment < ApplicationRecord
   def written? = state == :written
   def failed? = state == :failed
   def writing? = state == :writing
+  def waiting? = state == :waiting
+  def unfinished? = state.in?(%i[writing waiting])
 end

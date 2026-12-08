@@ -15,9 +15,12 @@ RSpec.describe PersonaComment do
     expect(article.persona_comments.build(persona_id: "oda-nobunaga", body: " ")).not_to be_valid
   end
 
-  it "本文の無い行は書いている途中、失敗の時刻があれば失敗、本文があれば書き上がり" do
+  it "本文の無い行は、積む前なら順番待ち、積んだら書いている途中、失敗の時刻があれば失敗、本文があれば書き上がり" do
     writing = article.persona_comments.create!(persona_id: "oda-nobunaga")
     expect(writing).to be_valid
+    expect(writing.state).to eq(:waiting)
+
+    writing.update!(queued_at: Time.current)
     expect(writing.state).to eq(:writing)
 
     writing.update!(failed_at: Time.current, error: "応答の形式が不正")
@@ -39,6 +42,71 @@ RSpec.describe PersonaComment do
     Persona.find_by!(slug: "oda-nobunaga").update!(enabled: false)
 
     expect(comment.reload.persona.name).to eq("織田信長")
+  end
+
+  it "yml の comments.stale_after_seconds を過ぎても、積む前の順番待ちは失敗にしない（前の人を待っているだけ）" do
+    allow(Dopamine).to receive(:settings).and_return(Dopamine.settings.deep_merge(comments: { stale_after_seconds: 60 }))
+    comment = article.persona_comments.create!(persona_id: "oda-nobunaga")
+    comment.update_columns(updated_at: 2.hours.ago)
+    expect(comment.state).to eq(:waiting)
+
+    comment.update_columns(queued_at: 2.hours.ago)
+    expect(comment.state).to eq(:failed)
+  end
+
+  describe ".next_in_line（次に書く人）" do
+    before { %w[joseph-stalin mao-zedong].each { |slug| create(:persona, slug:) } }
+
+    let!(:lineup) do
+      now = Time.current
+      %w[oda-nobunaga joseph-stalin mao-zedong].map { |slug| article.persona_comments.create!(persona_id: slug, shown_at: now) }
+    end
+
+    it "誰も書いていなければ、組の順番待ちのうち欄の先頭の人を積んだ印にして返す" do
+      expect(described_class.next_in_line(article)).to eq(lineup.first)
+      expect(lineup.map { |comment| comment.reload.state }).to eq(%i[writing waiting waiting])
+    end
+
+    it "組の誰かが書いている間は誰も返さない（同じ組で二人同時に書かない）" do
+      lineup.first.update!(queued_at: Time.current)
+
+      expect(described_class.next_in_line(article)).to be_nil
+      expect(lineup.last(2).map { |comment| comment.reload.state }).to all(eq(:waiting))
+    end
+
+    it "前の人が書き上がるか失敗したら、次の順番待ちを返す" do
+      lineup.first.update!(queued_at: Time.current, body: "書けた")
+      expect(described_class.next_in_line(article)).to eq(lineup.second)
+
+      lineup.second.update!(failed_at: Time.current, error: "応答の形式が不正")
+      expect(described_class.next_in_line(article)).to eq(lineup.third)
+      expect(described_class.next_in_line(article)).to be_nil
+    end
+
+    it "組の外で書いている途中のまま止まった行（前の組の人・外した人）は、今の組の順番を止めない" do
+      stuck = article.persona_comments.create!(persona_id: create(:persona, slug: "genghis-khan").slug, queued_at: 1.day.ago, shown_at: 1.day.ago)
+      expect(stuck.state).to eq(:writing)
+
+      expect(described_class.next_in_line(article)).to eq(lineup.first)
+    end
+
+    it "押した組の中で書いている途中の人を外しても、その人が書き終わるまで次の人を積まない（戻すと二人同時に流れる）" do
+      lineup.first.update!(queued_at: Time.current)
+      Persona.find_by!(slug: "oda-nobunaga").update!(enabled: false)
+
+      expect(described_class.next_in_line(article)).to be_nil
+
+      lineup.first.update!(body: "書けた")
+      expect(described_class.next_in_line(article)).to eq(lineup.second)
+    end
+
+    it "今の組に入っていない順番待ちは書かない（別の組に替えた後の前の組の人）" do
+      lineup.each { |comment| comment.update!(body: "書けた") }
+      left = article.persona_comments.create!(persona_id: create(:persona, slug: "genghis-khan").slug, shown_at: 1.day.ago)
+
+      expect(described_class.next_in_line(article)).to be_nil
+      expect(left.reload.state).to eq(:waiting)
+    end
   end
 
   describe ".lineup（欄に並べる組）" do

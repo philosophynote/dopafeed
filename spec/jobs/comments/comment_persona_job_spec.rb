@@ -1,7 +1,7 @@
 RSpec.describe Comments::CommentPersonaJob, type: :job do
   let(:article) { create(:article, :awaiting_summary, :opened) }
   let(:persona) { Persona.find_by!(slug: "oda-nobunaga") }
-  let(:comment) { article.persona_comments.create!(persona_id: persona.slug) }
+  let(:comment) { article.persona_comments.create!(persona_id: persona.slug, queued_at: Time.current) }
   let(:commenter) { instance_double(Comments::Commenter) }
   let(:stream) { "#{article.to_gid_param}:comments" }
 
@@ -27,7 +27,8 @@ RSpec.describe Comments::CommentPersonaJob, type: :job do
     described_class.perform_now(comment)
     expect(comment.reload.written_for_voice).to be(false)
 
-    voiced = article.persona_comments.create!(persona_id: create(:persona, voice_model: "tsumugi", voice_credit: "VOICEVOX:春日部つむぎ").slug)
+    voiced = article.persona_comments.create!(persona_id: create(:persona, voice_model: "tsumugi", voice_credit: "VOICEVOX:春日部つむぎ").slug,
+                                              queued_at: Time.current)
     allow(Comments::Commenter).to receive(:new).with(article, voiced.persona).and_return(commenter)
     described_class.perform_now(voiced)
     expect(voiced.reload.written_for_voice).to be(true)
@@ -179,13 +180,125 @@ RSpec.describe Comments::CommentPersonaJob, type: :job do
     expect(described_class).not_to have_been_enqueued
   end
 
-  it "1 人の失敗は他の人の行に触らない" do
+  it "1 人の失敗は他の人の本文や失敗に触らない" do
     other = article.persona_comments.create!(persona_id: "joseph-stalin")
     allow(commenter).to receive(:call).and_raise(Comments::Commenter::MalformedResponse, "応答の形式が不正")
 
     described_class.perform_now(comment)
 
-    expect(other.reload.state).to eq(:writing)
+    expect(other.reload).to have_attributes(body: nil, failed_at: nil, error: nil)
+  end
+
+  context "組の次の人（一人ずつ順番に書く）" do
+    let(:following) { article.persona_comments.create!(persona_id: "joseph-stalin") }
+    let(:last) { article.persona_comments.create!(persona_id: "mao-zedong") }
+
+    def enqueued_comments
+      enqueued_jobs.select { |job| job["job_class"] == described_class.name }
+                   .map { |job| GlobalID::Locator.locate(job["arguments"].first["_aj_globalid"]) }
+    end
+
+    before do
+      PersonaComment.where(id: [ comment.id, following.id, last.id ]).update_all(shown_at: Time.current)
+      comment.update!(queued_at: Time.current)
+    end
+
+    it "書き上げたら、組の次の 1 人だけを積み、そのカードを「書いています」で送る" do
+      allow(commenter).to receive(:call).and_return("織田信長のひとこと")
+
+      expect { described_class.perform_now(comment) }
+        .to have_broadcasted_to(stream).with(satisfy { |html| html.include?(%(target="#{ActionView::RecordIdentifier.dom_id(following)}")) && html.include?("書いています") })
+      expect(enqueued_comments).to eq([ following ])
+      expect([ following, last ].map { |row| row.reload.state }).to eq(%i[writing waiting])
+    end
+
+    it "順番待ちの人の Job（古い Job や重なった Job）は書かず、順番が来ていれば組の先頭の 1 人だけを積む" do
+      comment.update!(body: "書けた")
+
+      described_class.perform_now(last)
+
+      expect(Comments::Commenter).not_to have_received(:new)
+      expect(last.reload.state).to eq(:waiting)
+      expect(enqueued_comments).to eq([ following ])
+    end
+
+    it "書き上げた後にカードを配れなくても、次の人を積む" do
+      allow(commenter).to receive(:call).and_return("織田信長のひとこと")
+      allow(Turbo::StreamsChannel).to receive(:broadcast_replace_to).and_raise(RuntimeError, "配れない")
+
+      described_class.perform_now(comment)
+
+      expect(comment.reload.body).to eq("織田信長のひとこと")
+      expect(enqueued_comments).to eq([ following ])
+    end
+
+    it "再試行の前にカードを配れなくても、待てば通る失敗として再試行し、次の人へは進まない" do
+      allow(commenter).to receive(:call).and_raise(Comments::Commenter::TransientError, "API エラー (HTTP 503)")
+      allow(Turbo::StreamsChannel).to receive(:broadcast_replace_to).and_raise(RuntimeError, "配れない")
+
+      described_class.perform_now(comment)
+
+      expect(enqueued_comments).to eq([ comment ])
+      expect(following.reload.state).to eq(:waiting)
+    end
+
+    it "書いている間、組の後ろの人は順番待ちのまま積まない" do
+      allow(commenter).to receive(:call) do
+        expect(enqueued_comments).to be_empty
+        expect(following.reload.state).to eq(:waiting)
+        "織田信長のひとこと"
+      end
+
+      described_class.perform_now(comment)
+    end
+
+    it "失敗（形式不正）でも次の人へ進む" do
+      allow(commenter).to receive(:call).and_raise(Comments::Commenter::MalformedResponse, "応答の形式が不正")
+
+      described_class.perform_now(comment)
+
+      expect(enqueued_comments).to eq([ following ])
+    end
+
+    it "待てば通る失敗で再試行を待つ間は次へ進まず、再試行を使い切ったら進む" do
+      allow(commenter).to receive(:call).and_raise(Comments::Commenter::TransientError, "API エラー (HTTP 503)")
+
+      described_class.perform_now(comment)
+      expect(enqueued_comments).to eq([ comment ])
+      expect(following.reload.state).to eq(:waiting)
+
+      clear_enqueued_jobs
+      perform_enqueued_jobs(only: ->(job) { job.arguments.first == comment }) { described_class.perform_later(comment) }
+      expect(comment.reload.state).to eq(:failed)
+      expect(enqueued_comments).to eq([ following ])
+    end
+
+    it "今日の上限で捨てても次の人へ進む（その人も上限の表示になる）" do
+      allow(commenter).to receive(:call).and_raise(Claude::Budget::Exhausted, "Claude daily call limit reached (200/200)")
+
+      described_class.perform_now(comment)
+
+      expect(enqueued_comments).to eq([ following ])
+    end
+
+    it "想定外の例外でも次の人へ進んでから上げ直す" do
+      allow(commenter).to receive(:call).and_raise(KeyError, "key not found")
+
+      expect { described_class.perform_now(comment) }.to raise_error(KeyError)
+      expect(enqueued_comments).to eq([ following ])
+    end
+
+    it "次の人を積めなかったら、その人を失敗にしてさらに次の人を積む" do
+      allow(commenter).to receive(:call).and_return("織田信長のひとこと")
+      allow(described_class).to receive(:perform_later).and_wrap_original do |original, row|
+        row == following ? false : original.call(row)
+      end
+
+      described_class.perform_now(comment)
+
+      expect(following.reload).to have_attributes(state: :failed, error: "Job を積めなかった")
+      expect(enqueued_comments).to eq([ last ])
+    end
   end
 
   it "TransientError は待ってやり直し、尽きたら失敗として記録する" do

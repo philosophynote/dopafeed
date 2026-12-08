@@ -38,7 +38,7 @@ module CommentsHelper
   end
 
   def comments_box_state(shown)
-    return :writing if shown.any?(&:writing?)
+    return :writing if shown.any?(&:unfinished?)
     return :failed if shown.any?(&:failed?)
 
     :ready
