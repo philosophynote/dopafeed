@@ -2,7 +2,11 @@ class CommentsController < ApplicationController
   before_action :require_comments_settings
   before_action :set_article
 
-  def show; end
+  # 欄は書いている途中なら購読がつながるたびにここで取り直す。積む連鎖が切れて（積んだ直後にプロセスが落ちた、
+  # 入れ替え中に旧版の worker が取った）書いている人のいない順番待ちが残っても、ここで次の人を積んで戻す
+  def show
+    Comments::CommentPersonaJob.start_next(@article)
+  end
 
   def create
     # SQLite の書き込みトランザクションは 1 本ずつ走るので、二つのタブから同時に押しても組を選ぶのは片方ずつ

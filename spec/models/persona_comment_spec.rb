@@ -67,7 +67,7 @@ RSpec.describe PersonaComment do
       expect(lineup.map { |comment| comment.reload.state }).to eq(%i[writing waiting waiting])
     end
 
-    it "誰かが書いている間は誰も返さない（同じ記事で二人同時に書かない）" do
+    it "組の誰かが書いている間は誰も返さない（同じ組で二人同時に書かない）" do
       lineup.first.update!(queued_at: Time.current)
 
       expect(described_class.next_in_line(article)).to be_nil

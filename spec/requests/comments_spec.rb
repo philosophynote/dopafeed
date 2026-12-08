@@ -92,6 +92,22 @@ RSpec.describe "Comments", type: :request do
       expect(page).to have_css("li[data-state='waiting']", count: 1)
     end
 
+    it "書いている人がいないまま順番待ちが残っていれば（積む連鎖が切れた）、欄を取り直したときに組の先頭を積む。書いている人がいれば積まない" do
+      now = Time.current
+      written = article.persona_comments.create!(persona_id: "oda-nobunaga", body: "書けた", shown_at: now, queued_at: now)
+      waiting = %w[mao-zedong joseph-stalin].map { |slug| article.persona_comments.create!(persona_id: slug, shown_at: now) }
+
+      get article_comments_path(article)
+
+      expect(enqueued_slugs).to eq([ waiting.first.persona_id ])
+      expect(page.find("[data-persona-id='#{waiting.first.persona_id}']")).to have_text("書いています")
+      expect(page.find("[data-persona-id='#{waiting.last.persona_id}']")).to have_text("順番を待っています")
+
+      get article_comments_path(article)
+      expect(enqueued_slugs.size).to eq(1)
+      expect(written.reload.state).to eq(:written)
+    end
+
     it "誰かが書いている間の「もう一度」は順番待ちに戻すだけで積まない。誰も書いていなければすぐ積む" do
       now = Time.current
       writing = article.persona_comments.create!(persona_id: "oda-nobunaga", shown_at: now, queued_at: now)
