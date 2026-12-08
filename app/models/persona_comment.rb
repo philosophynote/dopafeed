@@ -22,8 +22,12 @@ class PersonaComment < ApplicationRecord
 
   # 押したときの組の人。外した人も含めるのは、外す前に描いた欄からの押下を古い押下と見分けないため
   def self.recorded_lineup(article)
+    recorded_group(article).map(&:persona_id)
+  end
+
+  def self.recorded_group(article)
     shown_at = article.persona_comments.maximum(:shown_at)
-    shown_at ? article.persona_comments.where(shown_at:).pluck(:persona_id) : []
+    shown_at ? article.persona_comments.where(shown_at:).to_a : []
   end
 
   # 直前の組の人は、他の人で足りないときだけ使う（人物を外した後に欠けた組を出さないため）。
@@ -43,12 +47,13 @@ class PersonaComment < ApplicationRecord
   private_constant :UNFINISHED_ORDER
 
   # 同時に流れる本文を並べて追うのは読みづらいので、欄に出ている組では一人ずつ書く。
-  # 組の外を数えないのは、組の外で止まった行（外した人、前の組の人）は「もう一度」を出せず、利用者が直せないまま順番を止めるため。
+  # 前の組の人を数えないのは、そこで止まった行は「もう一度」を出せず、利用者が直せないまま順番を止めるため。
+  # 押した組の中で外した人は数える。書いている途中に戻すと組に戻り、次の人と二人同時に流れる。
   # 組の外の順番待ちを書かないのは、欄に出ない人に上限を使わないため
   def self.next_in_line(article)
     article.with_lock do
       shown = lineup(article)
-      next if shown.any?(&:writing?)
+      next if (shown + recorded_group(article)).any?(&:writing?)
 
       shown.find(&:waiting?)&.tap { |comment| comment.update!(queued_at: Time.current) }
     end

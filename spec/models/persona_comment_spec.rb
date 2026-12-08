@@ -90,6 +90,16 @@ RSpec.describe PersonaComment do
       expect(described_class.next_in_line(article)).to eq(lineup.first)
     end
 
+    it "押した組の中で書いている途中の人を外しても、その人が書き終わるまで次の人を積まない（戻すと二人同時に流れる）" do
+      lineup.first.update!(queued_at: Time.current)
+      Persona.find_by!(slug: "oda-nobunaga").update!(enabled: false)
+
+      expect(described_class.next_in_line(article)).to be_nil
+
+      lineup.first.update!(body: "書けた")
+      expect(described_class.next_in_line(article)).to eq(lineup.second)
+    end
+
     it "今の組に入っていない順番待ちは書かない（別の組に替えた後の前の組の人）" do
       lineup.each { |comment| comment.update!(body: "書けた") }
       left = article.persona_comments.create!(persona_id: create(:persona, slug: "genghis-khan").slug, shown_at: 1.day.ago)
