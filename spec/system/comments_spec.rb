@@ -23,7 +23,15 @@ RSpec.describe "Comments", type: :system do
     Comments::CommentPersonaJob.perform_now(comment)
   end
 
-  it "「コメントを見る」で 2 人の枠が「書いています」で出て、書けた文字から流れ、書けた人から本文に変わる。「別の 2 人を見る」はまだ作っていない人を作る" do
+  # 書き始めの知らせが届く前に書き上がりを送ると、近い知らせは届く順が入れ替わりうるので、順番が来たのを見てから書く
+  def write_in_turn(comments)
+    comments.each do |comment|
+      expect(page).to have_css("[data-persona-id='#{comment.persona_id}'][data-state='writing']")
+      write(comment)
+    end
+  end
+
+  it "「コメントを見る」で 2 人目は順番待ちで出て、1 人目が書き上がってから書き始める。「別の 2 人を見る」はまだ作っていない人を作る" do
     comments[:personas_shown] = 2
     article = create(:article, :awaiting_summary, summary: "・要約", title: "口を出される記事")
     sign_in
@@ -35,11 +43,14 @@ RSpec.describe "Comments", type: :system do
     screenshot!("closed")
 
     box.click_button("コメントを見る")
-    expect(page).to have_css("li[data-state='writing']", count: 2, text: "書いています")
+    expect(page).to have_css("li[data-persona-id]", count: 2)
+    first, second = article.persona_comments.order(:id).to_a
+    expect(page).to have_css("[data-persona-id='#{first.persona_id}'][data-state='writing']", text: "書いています")
+    expect(page).to have_css("[data-persona-id='#{second.persona_id}'][data-state='waiting']", text: "順番を待っています")
+    expect(page).to have_no_css("[data-persona-id='#{second.persona_id}']", text: "書いています")
     wait_for_subscription(article)
     screenshot!("writing")
 
-    first, second = article.persona_comments.order(:id).to_a
     Comments::CommentPersonaJob.broadcast_written(first, "#{first.persona.name}が書いている途中の")
     expect(page).to have_css("[data-persona-id='#{first.persona_id}'][data-state='writing']", text: "#{first.persona.name}が書いている途中の")
     expect(page).to have_css("[data-persona-id='#{first.persona_id}']", text: "書いています")
@@ -50,7 +61,7 @@ RSpec.describe "Comments", type: :system do
     Comments::CommentPersonaJob.broadcast_written(first, "遅れて届いた途中の")
     expect(page).to have_no_text("遅れて届いた途中の", wait: 1)
     expect(page).to have_css("[data-persona-id='#{first.persona_id}'][data-state='written']", text: "#{first.persona.name}がこの記事にひとこと。")
-    expect(page).to have_css("[data-persona-id='#{second.persona_id}'][data-state='writing']")
+    expect(page).to have_css("[data-persona-id='#{second.persona_id}'][data-state='writing']", text: "書いています")
     screenshot!("partly-written")
 
     write(second)
@@ -63,7 +74,8 @@ RSpec.describe "Comments", type: :system do
     before = shown_ids
     click_button "別の 2 人を見る"
     expect(page).to have_no_css(before.map { |id| "[data-persona-id='#{id}']" }.join(", "))
-    expect(page).to have_css("li[data-state='writing']", count: 2)
+    expect(page).to have_css("li[data-state='writing']", count: 1)
+    expect(page).to have_css("li[data-state='waiting']", count: 1)
     expect(article.persona_comments.count).to eq(4)
     expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
     expect(page).to have_current_path(root_path)
@@ -150,7 +162,7 @@ RSpec.describe "Comments", type: :system do
     failing, *others = article.persona_comments.order(:id).to_a
     allow(Comments::Commenter).to receive(:new).with(article, failing.persona)
       .and_return(instance_double(Comments::Commenter).tap { |c| allow(c).to receive(:call).and_raise(Comments::Commenter::MalformedResponse, "応答の形式が不正") })
-    [ failing, *others ].each { |comment| write(comment) }
+    write_in_turn([ failing, *others ])
 
     card = find("[data-persona-id='#{failing.persona_id}']")
     expect(card).to have_text("口を出せませんでした")
@@ -192,7 +204,7 @@ RSpec.describe "Comments", type: :system do
     expand("上限で次が無い記事")
     click_button "コメントを見る"
     wait_for_subscription(article)
-    article.persona_comments.each { |comment| write(comment) }
+    write_in_turn(article.persona_comments.order(:id))
     expect(page).to have_css("li[data-state='written']", count: 2)
     before = shown_ids
     allow(Claude::Budget).to receive(:new).and_return(instance_double(Claude::Budget, exhausted?: true, remaining: 0))
@@ -249,9 +261,10 @@ RSpec.describe "Comments", type: :system do
     screenshot!("reader-closed")
 
     box.click_button("コメントを見る")
-    expect(page).to have_css("li[data-state='writing']", count: 2, text: "書いています")
+    expect(page).to have_css("li[data-state='writing']", count: 1, text: "書いています")
+    expect(page).to have_css("li[data-state='waiting']", count: 1, text: "順番を待っています")
     wait_for_subscription(article)
-    article.persona_comments.order(:id).each { |comment| write(comment) }
+    write_in_turn(article.persona_comments.order(:id))
 
     expect(page).to have_css("li[data-state='written']", count: 2)
     expect(page).to have_css("section[aria-label='コメント'][data-state='ready']")

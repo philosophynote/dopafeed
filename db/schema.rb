@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_150000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -158,6 +158,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_000000) do
     t.datetime "speech_failed_at"
     t.string "speech_error"
     t.boolean "speech_chunked", default: false, null: false
+    t.datetime "queued_at"
     t.index ["article_id", "persona_id"], name: "index_persona_comments_on_article_id_and_persona_id", unique: true
     t.index ["article_id"], name: "index_persona_comments_on_article_id"
   end

@@ -14,14 +14,16 @@ module Comments
 
     def perform(comment)
       # 押し直しで積まれた分も、待っている側が出来上がりを受け取れるよう知らせてから終わる
-      return self.class.broadcast(comment) unless comment.writing?
+      return self.class.settle(comment) unless comment.unfinished?
 
+      # 順番待ちのまま書くと、書いている人がいないと見て次の人も積まれ、二人同時に流れる
+      comment.update!(queued_at: Time.current) if comment.waiting?
       persona = comment.persona
       # 声の決まりは書いた時の人物で付くので、書く前に同じ人物から読んで残す
       written_for_voice = persona.voiced?
       body = Commenter.new(comment.article, persona).call { |written| self.class.broadcast_written(comment, written) }
       comment.update!(body:, written_for_voice:, failed_at: nil, error: nil)
-      self.class.broadcast(comment)
+      self.class.settle(comment)
     rescue Commenter::TransientError
       # やり直しは頭から書き直すので、待つ間に途中の本文を出したままにしない
       self.class.broadcast(comment)
@@ -43,7 +45,43 @@ module Comments
       comment.with_lock do
         comment.update!(failed_at: Time.current, error: message) unless comment.written?
       end
+      settle(comment)
+    end
+
+    # 再試行を待つ間は呼ばない。次の人を積むと、再試行と次の人が並んで流れる
+    def self.settle(comment)
       broadcast(comment)
+      start_next(comment.article)
+    end
+
+    # 書き始めた人を返す
+    def self.start_next(article)
+      while (comment = PersonaComment.next_in_line(article))
+        # 積んだ後に送ると、先に走り終えた Job のカードを後から届いた「書いています」が上書きしうる
+        safe_broadcast(comment)
+        return comment if enqueue(comment)
+
+        # 積めなかったのに書いている途中のまま残すと、押し直せず、後ろの人にも順番が来ない
+        comment.update!(failed_at: Time.current, error: "Job を積めなかった")
+        safe_broadcast(comment)
+      end
+    end
+
+    def self.enqueue(comment)
+      perform_later(comment)
+    rescue StandardError => e
+      # SolidQueue::Job::EnqueueError は ActiveJob::EnqueueError ではないので perform_later が false にせず上がってくる。
+      # 上げると、積めなかった人が書いている途中のまま残り、後ろの人も順番が来ない
+      Rails.logger.warn("[comments] enqueue failed for persona_comment #{comment.id}: #{e.class.name}")
+      false
+    end
+    private_class_method :enqueue
+
+    # カードの知らせは欄を早く替えるためのもの。配れずに上げると、積んだ人や失敗にした人の後ろが進まない
+    def self.safe_broadcast(comment)
+      broadcast(comment)
+    rescue StandardError => e
+      Rails.logger.warn("[comments] card broadcast failed for persona_comment #{comment.id}: #{e.class.name}")
     end
 
     # 途中の本文は飾りなので、配れなくても払った生成を捨てずに書き続ける

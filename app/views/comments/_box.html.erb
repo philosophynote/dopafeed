@@ -34,7 +34,7 @@
     <div data-controller="pending-refresh" data-pending-refresh-url-value="<%= article_comments_path(article) %>"
          data-pending-refresh-frame-value="<%= dom_id(article, :comments) %>" data-pending-refresh-pending-value="writing failed"
          data-pending-refresh-settled-value="ready exhausted closed"
-         data-pending-refresh-unfinished-value="li[data-state='writing'], li[data-state='failed']">
+         data-pending-refresh-unfinished-value="li[data-state='writing'], li[data-state='waiting'], li[data-state='failed']">
       <%= turbo_stream_from article, :comments %>
     </div>
   <% end %>
