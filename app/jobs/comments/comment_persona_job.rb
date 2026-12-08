@@ -16,8 +16,9 @@ module Comments
       # 押し直しで積まれた分も、待っている側が出来上がりを受け取れるよう知らせてから終わる
       return self.class.settle(comment) unless comment.unfinished?
 
-      # 順番待ちのまま書くと、書いている人がいないと見て次の人も積まれ、二人同時に流れる
-      comment.update!(queued_at: Time.current) if comment.waiting?
+      # 誰が書くかは next_in_line の錠の中で決める。古い Job や重なった Job が順番待ちの人を書くと、二人同時に流れる
+      return self.class.start_next(comment.article) if comment.waiting?
+
       persona = comment.persona
       # 声の決まりは書いた時の人物で付くので、書く前に同じ人物から読んで残す
       written_for_voice = persona.voiced?
@@ -25,8 +26,9 @@ module Comments
       comment.update!(body:, written_for_voice:, failed_at: nil, error: nil)
       self.class.settle(comment)
     rescue Commenter::TransientError
-      # やり直しは頭から書き直すので、待つ間に途中の本文を出したままにしない
-      self.class.broadcast(comment)
+      # やり直しは頭から書き直すので、待つ間に途中の本文を出したままにしない。
+      # 配れずに上げると TransientError でなくなり、再試行も失敗の記録もされずに書いている途中で残る
+      self.class.safe_broadcast(comment)
       raise
     rescue Commenter::Error => e
       self.class.record_failure(comment, e.message)
@@ -50,11 +52,11 @@ module Comments
 
     # 再試行を待つ間は呼ばない。次の人を積むと、再試行と次の人が並んで流れる
     def self.settle(comment)
-      broadcast(comment)
+      safe_broadcast(comment)
       start_next(comment.article)
     end
 
-    # 書き始めた人を返す
+    # @return [PersonaComment, nil] 書き始めた人
     def self.start_next(article)
       while (comment = PersonaComment.next_in_line(article))
         # 積んだ後に送ると、先に走り終えた Job のカードを後から届いた「書いています」が上書きしうる

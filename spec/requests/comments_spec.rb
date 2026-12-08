@@ -65,6 +65,33 @@ RSpec.describe "Comments", type: :request do
       expect(response.body).to include("turbo-cable-stream-source")
     end
 
+    it "書いている途中に「別の 3 人を見る」を押すと、新しい組の先頭をすぐ積む（前の組の人は欄に出ないので待たない）" do
+      post article_comments_path(article)
+      first = article.persona_comments.order(:id).pluck(:persona_id)
+      clear_enqueued_jobs
+
+      post article_comments_path(article, except: first.join(",")), as: :turbo_stream
+
+      expect(enqueued_slugs).to eq([ shown_names.first ])
+      expect(enqueued_slugs & first).to be_empty
+      expect(page).to have_css("li[data-state='waiting']", count: 2)
+    end
+
+    it "順番が来なかった人だけの保存済みの組に組み替えると、その組の先頭を積む" do
+      comments[:personas_shown] = 2
+      save(article, %w[oda-nobunaga joseph-stalin])
+      article.persona_comments.update_all(shown_at: Time.current)
+      waiting = %w[mao-zedong shuzo-matsuoka].map { |slug| article.persona_comments.create!(persona_id: slug) }
+      allow(Claude::Budget).to receive(:new).and_return(instance_double(Claude::Budget, exhausted?: true, remaining: 0))
+
+      post article_comments_path(article, except: "oda-nobunaga,joseph-stalin"), as: :turbo_stream
+
+      expect(shown_names).to match_array(waiting.map(&:persona_id))
+      expect(enqueued_slugs.size).to eq(1)
+      expect(page).to have_css("li[data-state='writing']", count: 1)
+      expect(page).to have_css("li[data-state='waiting']", count: 1)
+    end
+
     it "誰かが書いている間の「もう一度」は順番待ちに戻すだけで積まない。誰も書いていなければすぐ積む" do
       now = Time.current
       writing = article.persona_comments.create!(persona_id: "oda-nobunaga", shown_at: now, queued_at: now)

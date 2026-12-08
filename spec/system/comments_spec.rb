@@ -19,8 +19,9 @@ RSpec.describe "Comments", type: :system do
     find("turbo-frame##{ActionView::RecordIdentifier.dom_id(article, :comments)}[complete]", visible: :all)
   end
 
+  # Job は順番待ちの人を書かないので、順番が来た後の行を読み直して渡す
   def write(comment)
-    Comments::CommentPersonaJob.perform_now(comment)
+    Comments::CommentPersonaJob.perform_now(comment.reload)
   end
 
   # 書き始めの知らせが届く前に書き上がりを送ると、近い知らせは届く順が入れ替わりうるので、順番が来たのを見てから書く
@@ -92,7 +93,7 @@ RSpec.describe "Comments", type: :system do
     wait_for_subscription(article)
 
     # 知らせは止めてあるので、本文が出るのは購読のつながり直しで欄を取り直したときだけ
-    article.persona_comments.each { |comment| write(comment) }
+    article.persona_comments.order(:id).each { |comment| write(comment) }
     page.execute_script(<<~JS, box_id)
       const source = document.querySelector(`#${arguments[0]} turbo-cable-stream-source`)
       if (source) { source.removeAttribute("connected"); source.setAttribute("connected", "") }
@@ -109,7 +110,9 @@ RSpec.describe "Comments", type: :system do
     expand("二つのタブの記事")
     click_button "コメントを見る"
     wait_for_subscription(article)
-    shown = article.persona_comments.to_a
+    shown = article.persona_comments.order(:id).to_a
+    # 新しい組に替わる前に、前の組の全員が積まれていた（組の外の順番待ちは書かない）
+    PersonaComment.where(id: shown.map(&:id)).update_all(queued_at: Time.current)
     others = Persona.enabled.where.not(slug: shown.map(&:persona_id)).first(3)
     later = 1.minute.from_now
     others.each { |persona| article.persona_comments.create!(persona_id: persona.slug, body: "別の組", shown_at: later) }

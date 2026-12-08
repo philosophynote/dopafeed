@@ -83,6 +83,13 @@ RSpec.describe PersonaComment do
       expect(described_class.next_in_line(article)).to be_nil
     end
 
+    it "組の外で書いている途中のまま止まった行（前の組の人・外した人）は、今の組の順番を止めない" do
+      stuck = article.persona_comments.create!(persona_id: create(:persona, slug: "genghis-khan").slug, queued_at: 1.day.ago, shown_at: 1.day.ago)
+      expect(stuck.state).to eq(:writing)
+
+      expect(described_class.next_in_line(article)).to eq(lineup.first)
+    end
+
     it "今の組に入っていない順番待ちは書かない（別の組に替えた後の前の組の人）" do
       lineup.each { |comment| comment.update!(body: "書けた") }
       left = article.persona_comments.create!(persona_id: create(:persona, slug: "genghis-khan").slug, shown_at: 1.day.ago)

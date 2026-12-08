@@ -42,14 +42,15 @@ class PersonaComment < ApplicationRecord
   UNFINISHED_ORDER = { writing: 0, waiting: 1, failed: 2 }.freeze
   private_constant :UNFINISHED_ORDER
 
-  # 同時に流れる本文を並べて追うのは読みづらいので、同じ記事では一人ずつ書く。
-  # 書いている人がいなければ、今の組の順番待ちのうち欄の先頭を積んだ印にして返す。
-  # 組の外の順番待ちを書くと、欄に出ない人に上限を使う
+  # 同時に流れる本文を並べて追うのは読みづらいので、欄に出ている組では一人ずつ書く。
+  # 組の外を数えないのは、組の外で止まった行（外した人、前の組の人）は「もう一度」を出せず、利用者が直せないまま順番を止めるため。
+  # 組の外の順番待ちを書かないのは、欄に出ない人に上限を使わないため
   def self.next_in_line(article)
     article.with_lock do
-      next if article.persona_comments.where(body: nil, failed_at: nil).where.not(queued_at: nil).any?(&:writing?)
+      shown = lineup(article)
+      next if shown.any?(&:writing?)
 
-      lineup(article).find(&:waiting?)&.tap { |comment| comment.update!(queued_at: Time.current) }
+      shown.find(&:waiting?)&.tap { |comment| comment.update!(queued_at: Time.current) }
     end
   end
 

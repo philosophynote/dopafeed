@@ -15,8 +15,7 @@ class CommentsController < ApplicationController
       choose_lineup
     end
     # Job は行を書き終えてから積む。トランザクションの中で積むと、走った Job がまだ無い行を探す。
-    # 積むのは先頭の 1 人だけで、残りは前の人の Job が終わるたびに積まれる。
-    # 新しく作らずに組み替えた組にも、前に順番が来なかった人がいれば書き始める
+    # 新しく作った人がいなくても呼ぶのは、組み替えた組に前に順番が来なかった人がいれば書き始めるため
     Comments::CommentPersonaJob.start_next(@article)
 
     respond_to do |format|
@@ -33,7 +32,6 @@ class CommentsController < ApplicationController
     # 外した人は欄に出さないので、頼み直して上限を使わない
     if comment.persona.enabled? && !helpers.comments_budget_exhausted?
       # 二度押しで 2 本積むと、1 本目が再試行を待つ間に 2 本目が同じ人に払うので、戻すのは失敗を見た 1 回だけ
-      # 順番待ちに戻し、誰かが書いている間はその人の後に回す
       reset = comment.with_lock { comment.failed? && comment.update!(failed_at: nil, error: nil, queued_at: nil, updated_at: Time.current) }
     end
     # 応答でカードを返すと、先に終わった Job の失敗のカードを後から届いた応答が上書きしうる。
