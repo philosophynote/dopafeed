@@ -1,11 +1,13 @@
 module CommentsHelper
-  CLOSERS = "。！？!?」』）)】〕〉》”’".freeze
-  # 半角の ! ? は英語の名前や式にも現れるので、日本語の文字が続くときだけ文末とみなす
-  SENTENCE_BREAK = /(?<=[。！？])(?![#{Regexp.escape(CLOSERS)}])|(?<=[!?])(?=[^\x00-\x7F])(?![#{Regexp.escape(CLOSERS)}])/
+  # 文末の後に絵文字や記号・空白が続くときは、それだけが一行にならないよう、文の書き出しになる文字が続くときだけ区切る
+  SENTENCE_START = /[\p{L}\p{N}「『（(【]/
+  # 半角の ! ? は英語の名前や式にも現れるので、かな・漢字か括弧が続くときだけ文末とみなす
+  JAPANESE_START = /[\p{Hiragana}\p{Katakana}\p{Han}「『（【]/
+  SENTENCE_BREAK = /(?<=[。！？])[[:space:]]*(?=#{SENTENCE_START})|(?<=[!?])[[:space:]]*(?=#{JAPANESE_START})/
 
   # white-space: pre-line に任せず文末で区切るのは、モデルが改行を出さなくても、保存済みの本文でも一文ずつ読めるようにするため
   def comment_lines(body)
-    lines = body.to_s.split(/\R/).flat_map { |line| line.split(SENTENCE_BREAK) }.map(&:strip).reject(&:empty?)
+    lines = body.to_s.split(/\R/).flat_map { |line| line.split(SENTENCE_BREAK) }.map { |line| line.gsub(/\A[[:space:]]+|[[:space:]]+\z/, "") }.reject(&:empty?)
     safe_join(lines.map { |line| tag.span(line, class: "block") })
   end
 
