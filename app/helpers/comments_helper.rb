@@ -1,4 +1,14 @@
 module CommentsHelper
+  CLOSERS = "。！？!?」』）)】〕〉》”’".freeze
+  # 半角の ! ? は英語の名前や式にも現れるので、日本語の文字が続くときだけ文末とみなす
+  SENTENCE_BREAK = /(?<=[。！？])(?![#{Regexp.escape(CLOSERS)}])|(?<=[!?])(?=[^\x00-\x7F])(?![#{Regexp.escape(CLOSERS)}])/
+
+  # white-space: pre-line に任せず文末で区切るのは、モデルが改行を出さなくても、保存済みの本文でも一文ずつ読めるようにするため
+  def comment_lines(body)
+    lines = body.to_s.split(/\R/).flat_map { |line| line.split(SENTENCE_BREAK) }.map(&:strip).reject(&:empty?)
+    safe_join(lines.map { |line| tag.span(line, class: "block") })
+  end
+
   # 鍵が揃うまで、または有効な人物がいない間は、押しても Job が失敗するだけなので、入口ごと出さない。
   def comments_enabled?
     settings = Dopamine.settings[:comments].to_h

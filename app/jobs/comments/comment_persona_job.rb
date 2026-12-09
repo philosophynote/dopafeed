@@ -92,7 +92,7 @@ module Comments
       return unless Persona.uncached { Persona.exists?(slug: comment.persona_id, enabled: true) }
 
       Turbo::StreamsChannel.broadcast_update_to(comment.article, :comments, target: ActionView::RecordIdentifier.dom_id(comment, :written),
-                                                                           html: ERB::Util.html_escape(written))
+                                                                           html: ApplicationController.helpers.comment_lines(written))
     rescue StandardError => e
       Rails.logger.warn("[comments] #{name} partial broadcast failed: #{e.class.name}")
     end
