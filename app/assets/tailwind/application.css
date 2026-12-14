@@ -197,6 +197,11 @@ main:has(#toast > *) {
   display: none;
 }
 
+/* 広げる行を替えたときの位置は accordion が自分で合わせる。ブラウザのアンカーも動くと二重にずれる */
+html:has(.swipe-list[data-controller~="accordion"]) {
+  overflow-anchor: none;
+}
+
 .swipe-list > li[data-flowed] > :not(.flow-restore) {
   opacity: 0.35;
 }

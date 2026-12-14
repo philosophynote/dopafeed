@@ -120,6 +120,73 @@ RSpec.describe "Main", type: :system do
       expect(page.evaluate_script("window.__submits")).to eq(0)
     end
 
+    describe "上の行を広げたまま下の行を押す（#267）" do
+      def top_of(title)
+        find("article", text: title).evaluate_script("this.getBoundingClientRect().top")
+      end
+
+      # 押すときに driver がフォーカスのために数 px 動かすので、押した瞬間の高さを取る
+      def top_when_tapped(title)
+        find("article", text: title).execute_script(<<~JS)
+          this.addEventListener("click", () => { window.__tappedTop = this.getBoundingClientRect().top }, { capture: true, once: true })
+        JS
+        yield
+        page.evaluate_script("window.__tappedTop")
+      end
+
+      # 押した行が見えているうちに、上の欄だけを画面の上へ半分送る
+      def scroll_into_detail(article)
+        page.execute_script(<<~JS, ActionView::RecordIdentifier.dom_id(article, :detail))
+          const detail = document.getElementById(arguments[0])
+          window.scrollTo(0, window.scrollY + detail.getBoundingClientRect().top + detail.offsetHeight / 2)
+        JS
+        page.evaluate_async_script("requestAnimationFrame(() => requestAnimationFrame(arguments[0]))")
+      end
+
+      let(:long_summary) { Array.new(3) { |i| "・#{i + 1} 行目は 390 幅で何度も折り返すくらいに長い要約の文で、欄の高さを一画面の半分近くまで伸ばしておく" * 3 }.join("\n") }
+
+      it "押した行は押す前と同じ高さで広がり、要約が画面に入る。間の行は流れない" do
+        4.times { |i| create(:article, title: "前の記事 #{i + 1}", published_at: 1.hour.ago + (i + 1).minutes) }
+        first = create(:article, title: "最初の記事", summary: long_summary, published_at: 1.hour.ago)
+        create(:article, title: "次の記事", published_at: 2.hours.ago)
+        create(:article, title: "三本目の記事", summary: "・三本目の要約", published_at: 3.hours.ago)
+        create(:article, title: "四本目の記事", published_at: 4.hours.ago)
+        sign_in
+        expect(page).to have_css("[data-flow-mode]")
+        expand("最初の記事")
+        expect(page).to have_text("・1 行目")
+        scroll_into_detail(first)
+        expect(top_of("三本目の記事")).to be_between(0, SystemScreen::SCREEN_SIZE[1] / 2)
+
+        before = top_when_tapped("三本目の記事") do
+          expand("三本目の記事")
+          expect(page).to have_text("・三本目の要約")
+        end
+        expect(page).to have_no_text("・1 行目")
+        expect(top_of("三本目の記事")).to be_within(1).of(before)
+        summary = find("li", text: "三本目の記事").find("section[aria-label='要約']")
+        expect(summary.evaluate_script("((r) => r.top >= 0 && r.bottom <= window.innerHeight)(this.getBoundingClientRect())")).to be(true)
+        expect(top_of("次の記事")).to be >= 0
+        expect(page).to have_no_css("li[data-flowed]", text: "次の記事", visible: :all)
+        expect(page.evaluate_script("getComputedStyle(document.documentElement).overflowAnchor")).to eq("none"), "ブラウザのアンカーと二重に合わせる"
+        screenshot!("expand_below")
+      end
+
+      it "押した行より下の欄を畳むときは、画面を動かさない" do
+        create(:article, title: "最初の記事", summary: "・一行目", published_at: 1.hour.ago)
+        create(:article, title: "次の記事", summary: long_summary, published_at: 2.hours.ago)
+        sign_in
+        expand("次の記事")
+        expect(page).to have_text("・1 行目")
+        scroll_y = page.evaluate_script("window.scrollY")
+
+        expand("最初の記事")
+        expect(page).to have_text("・一行目")
+        expect(page).to have_no_text("・1 行目")
+        expect(page.evaluate_script("window.scrollY")).to eq(scroll_y)
+      end
+    end
+
     it "応答を待つ間に別の行を押したら、最後に押した行だけが開く（送信は順に届く）" do
       create(:article, title: "最初の記事", summary: "・一行目", published_at: 1.hour.ago)
       create(:article, title: "次の記事", summary: "・次の要約", published_at: 2.hours.ago)
