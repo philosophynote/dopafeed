@@ -134,56 +134,72 @@ RSpec.describe "Main", type: :system do
         page.evaluate_script("window.__tappedTop")
       end
 
-      # 押した行が見えているうちに、上の欄だけを画面の上へ半分送る
-      def scroll_into_detail(article)
-        page.execute_script(<<~JS, ActionView::RecordIdentifier.dom_id(article, :detail))
+      # 押す行が画面に残るうちに、上の欄を画面の上へ ratio の割合だけ送る
+      def scroll_into_detail(article, ratio)
+        page.execute_script(<<~JS, ActionView::RecordIdentifier.dom_id(article, :detail), ratio)
           const detail = document.getElementById(arguments[0])
-          window.scrollTo(0, window.scrollY + detail.getBoundingClientRect().top + detail.offsetHeight / 2)
+          window.scrollTo(0, window.scrollY + detail.getBoundingClientRect().top + detail.offsetHeight * arguments[1])
         JS
         page.evaluate_async_script("requestAnimationFrame(() => requestAnimationFrame(arguments[0]))")
       end
 
       let(:long_summary) { Array.new(3) { |i| "・#{i + 1} 行目は 390 幅で何度も折り返すくらいに長い要約の文で、欄の高さを一画面の半分近くまで伸ばしておく" * 3 }.join("\n") }
 
-      it "押した行は押す前と同じ高さで広がり、要約が画面に入る。間の行は流れない" do
+      def create_rows_above
         4.times { |i| create(:article, title: "前の記事 #{i + 1}", published_at: 1.hour.ago + (i + 1).minutes) }
-        first = create(:article, title: "最初の記事", summary: long_summary, published_at: 1.hour.ago)
-        create(:article, title: "次の記事", published_at: 2.hours.ago)
-        create(:article, title: "三本目の記事", summary: "・三本目の要約", published_at: 3.hours.ago)
-        create(:article, title: "四本目の記事", published_at: 4.hours.ago)
-        sign_in
-        expect(page).to have_css("[data-flow-mode]")
-        expand("最初の記事")
-        expect(page).to have_text("・1 行目")
-        scroll_into_detail(first)
-        expect(top_of("三本目の記事")).to be_between(0, SystemScreen::SCREEN_SIZE[1] / 2)
+      end
 
-        before = top_when_tapped("三本目の記事") do
-          expand("三本目の記事")
-          expect(page).to have_text("・三本目の要約")
+      # 半分: ブラウザのアンカーは畳む欄の中に付いて外れる。全部: アンカーは間の行に付き、ブラウザと二重に合わせると下へずれる
+      { "半分" => 0.5, "全部" => 1.0 }.each do |label, ratio|
+        it "上の欄が画面の上に#{label}隠れていても、押した行は押す前と同じ高さで広がり、要約が画面に入る。間の行は流れない" do
+          create_rows_above
+          first = create(:article, title: "最初の記事", summary: long_summary, published_at: 1.hour.ago)
+          create(:article, title: "次の記事", published_at: 2.hours.ago)
+          create(:article, title: "三本目の記事", summary: "・三本目の要約", published_at: 3.hours.ago)
+          create(:article, title: "四本目の記事", published_at: 4.hours.ago)
+          sign_in
+          expect(page).to have_css("[data-flow-mode]")
+          expand("最初の記事")
+          expect(page).to have_text("・1 行目")
+          scroll_into_detail(first, ratio)
+          expect(top_of("三本目の記事")).to be_between(0, SystemScreen::SCREEN_SIZE[1] / 2)
+
+          before = top_when_tapped("三本目の記事") do
+            expand("三本目の記事")
+            expect(page).to have_text("・三本目の要約")
+          end
+          expect(page).to have_no_text("・1 行目")
+          page.evaluate_async_script("requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(arguments[0])))")
+          expect(top_of("三本目の記事")).to be_within(1).of(before)
+          summary = find("li", text: "三本目の記事").find("section[aria-label='要約']")
+          expect(summary.evaluate_script("((r) => r.top >= 0 && r.bottom <= window.innerHeight)(this.getBoundingClientRect())")).to be(true)
+          expect(top_of("次の記事")).to be >= 0
+          expect(page).to have_no_css("li[data-flowed]", text: "次の記事", visible: :all)
+          screenshot!("expand_below") if ratio == 0.5
         end
-        expect(page).to have_no_text("・1 行目")
-        expect(top_of("三本目の記事")).to be_within(1).of(before)
-        summary = find("li", text: "三本目の記事").find("section[aria-label='要約']")
-        expect(summary.evaluate_script("((r) => r.top >= 0 && r.bottom <= window.innerHeight)(this.getBoundingClientRect())")).to be(true)
-        expect(top_of("次の記事")).to be >= 0
-        expect(page).to have_no_css("li[data-flowed]", text: "次の記事", visible: :all)
-        expect(page.evaluate_script("getComputedStyle(document.documentElement).overflowAnchor")).to eq("none"), "ブラウザのアンカーと二重に合わせる"
-        screenshot!("expand_below")
       end
 
       it "押した行より下の欄を畳むときは、画面を動かさない" do
+        create_rows_above
         create(:article, title: "最初の記事", summary: "・一行目", published_at: 1.hour.ago)
         create(:article, title: "次の記事", summary: long_summary, published_at: 2.hours.ago)
         sign_in
         expand("次の記事")
         expect(page).to have_text("・1 行目")
+        page.execute_script(<<~JS)
+          const row = [...document.querySelectorAll("article")].find((a) => a.textContent.includes("最初の記事"))
+          window.scrollTo(0, window.scrollY + row.getBoundingClientRect().top - 100)
+        JS
         scroll_y = page.evaluate_script("window.scrollY")
+        expect(scroll_y).to be > 0
 
-        expand("最初の記事")
-        expect(page).to have_text("・一行目")
+        before = top_when_tapped("最初の記事") do
+          expand("最初の記事")
+          expect(page).to have_text("・一行目")
+        end
         expect(page).to have_no_text("・1 行目")
-        expect(page.evaluate_script("window.scrollY")).to eq(scroll_y)
+        page.evaluate_async_script("requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(arguments[0])))")
+        expect(top_of("最初の記事")).to be_within(1).of(before)
       end
     end
 
