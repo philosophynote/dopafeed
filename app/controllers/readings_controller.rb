@@ -32,6 +32,7 @@ class ReadingsController < ApplicationController
       @reading.return!
       false
     end
+    Claude::TagArticleJob.enqueue_if_awaiting(@reading.article) unless judged
     return advance_in_list if params[:from] == "main"
 
     @next_reading = next_reading_after(@reading.article, reuse_pending: judged)

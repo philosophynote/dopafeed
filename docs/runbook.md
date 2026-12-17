@@ -455,6 +455,14 @@ SAKURA_AI_TOKEN=$(bin/rails credentials:fetch sakura_ai.token)
 
 今月の回数は `bin/rails runner 'puts SpeechCall.where(created_at: Time.current.all_month).count'`、さくら側の数はコントロールパネルの「利用量」。失敗の理由は `PersonaComment.where.not(speech_error: nil).pluck(:id, :speech_error)`。`混み合っているか、今月の無償枠を使い切った` は 429（無償枠を超えるとさくらが返す）。声の決まりを付ける前に書いたコメント（`written_for_voice` が false）は読み上げない。
 
+## 2-l. カードのタグ（ADR 0049）
+
+完読した記事に Claude がタグを付ける。`config/dopamine.yml` に `tags.max_per_card` が無い間は付けない（鍵は `ANTHROPIC_API_KEY` を要約と共用）。呼び出しは `claude_api_calls` に `purpose: "tags"` で残り、日次の上限を要約・週報と分け合う。
+
+- 入れる前に読んだカード、失敗したカード（ログの `[claude] Claude::TagArticleJob`）はタグ無しのまま残る。`bin/rails 'tags:backfill[20]'`（完読してタグの無い記事を新しい順に 20 本。本番ではコンテナの中で打つ）で付け、付けたタグを 1 行ずつ出す。失敗は理由を出して次の記事へ進み、日次の上限に当たると止まる
+- 付いたタグを見る: `bin/rails runner 'Tag.joins(:article_tags).group(:name).count.sort_by { -_2 }.each { puts _1.join(" ") }'`
+- 既定のタグ（50 個）は `Tag::PRESETS`。増やす・減らすのは PR で
+
 ## 3. よく使う
 ```sh
 kamal logs            # tail
