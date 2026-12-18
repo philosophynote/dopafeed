@@ -44,6 +44,8 @@ shared:
   push:
     digest_at: "07:30"
     streak_warning_at: "21:00"
+  tags:
+    max_per_card: 3
   judgment:
     model: jev-latest
     input_chars: 20000
