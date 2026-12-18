@@ -5,7 +5,7 @@
 <% read_on = "#{reading_day_label(ReadingDay.of(@card.completed_at))}に読了" %>
 <header class="flex items-center justify-between gap-2">
   <%# 図鑑の先頭へ戻すと、下の方のカードを続けて見るたびに送り直しになる %>
-  <%= link_to collection_path(anchor: dom_id(@card, :card)), class: "-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-gray-600 active:text-gray-900" do %>
+  <%= link_to collection_path(tag: @back_tag&.id, anchor: dom_id(@card, :card)), class: "-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-gray-600 active:text-gray-900" do %>
     <span aria-hidden="true">‹</span>図鑑へ戻る
   <% end %>
   <p class="hidden text-xs text-gray-500 phone-landscape:block"><%= read_on %></p>
@@ -15,6 +15,18 @@
 <section class="mt-2" aria-label="カード">
   <%= render "cards/foil_card", card: @card %>
   <p class="mt-3 text-center text-xs text-gray-500 phone-landscape:hidden"><%= read_on %></p>
+  <% tags = article.tags.sort_by(&:name) %>
+  <% if tags.any? %>
+    <ul class="mt-2 flex flex-wrap justify-center gap-1.5" aria-label="タグ">
+      <% tags.each do |tag| %>
+        <li class="min-w-0 max-w-full">
+          <%= link_to collection_path(tag: tag.id), class: "inline-flex min-h-11 min-w-11 max-w-full items-center justify-center rounded-full bg-white px-3 text-xs font-semibold text-gray-700 shadow-sm active:bg-gray-50" do %>
+            <span class="truncate"><%= tag.name %></span>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
 </section>
 
 <%= render "main/tab_bar" %>

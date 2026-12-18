@@ -4,8 +4,15 @@ class CollectionController < ApplicationController
   def show
     cards = Reading.completed.includes(article: :feed).order(completed_at: :desc, id: :desc).load
     @cards_count = cards.size
-    @cards_by_day = cards.group_by { |card| ReadingDay.of(card.completed_at) }
     @counts = cards.map(&:tier).tally
+    @tags = Tag.with_card_counts.to_a
+    # 知らない・どのカードにも付いていないタグは、空の図鑑を見せるより全部を見せる
+    @current_tag = @tags.find { |tag| tag.id.to_s == params[:tag].to_s }
+    if @current_tag
+      tagged = @current_tag.article_tags.pluck(:article_id).to_set
+      cards = cards.select { |card| tagged.include?(card.article_id) }
+    end
+    @cards_by_day = cards.group_by { |card| ReadingDay.of(card.completed_at) }
     @streak_days = ReadingStreak.days
     @weekly = WeeklyReport.new
     @unread_count = unread_count

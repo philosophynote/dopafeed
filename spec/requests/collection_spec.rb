@@ -165,5 +165,78 @@ RSpec.describe "Collection", type: :request do
       expect(nav).to have_no_css("[aria-disabled=true]")
       expect(nav.find("[data-unread-badge]")).to have_text("1")
     end
+
+    describe "タグで絞る（?tag=）" do
+      let!(:rails_card) { card(title: "Rails のカード", completed_at: noon - 1.hour, tier: rare).tap { |c| c.article.tag_with!([ "Ruby on Rails", "Ruby" ]) } }
+      let!(:ruby_card) { card(title: "Ruby のカード", completed_at: noon - 2.hours).tap { |c| c.article.tag_with!(%w[Ruby]) } }
+      let!(:untagged) { card(title: "タグの無いカード", completed_at: noon - 3.hours) }
+
+      def chips
+        page.find("nav[aria-label='タグ']").all("a").map { |a| a.text.squish }
+      end
+
+      it "「今週」の行の下に、すべてと、カードに付いたタグを枚数の多い順に枚数つきで並べる。付いていないタグと未完の記事のタグは数えない" do
+        Tag.named("Go")
+        create(:article, :opened).tag_with!(%w[Python])
+
+        travel_to(noon) { get collection_path }
+
+        expect(chips).to eq([ "すべて", "Ruby 2", "Ruby on Rails 1" ])
+        expect(page.find("nav[aria-label='タグ'] a[aria-current='page']").text.squish).to eq("すべて")
+        expect(page.find("nav[aria-label='タグ']").all("a").map { |a| a["data-turbo-action"] }.uniq).to eq([ "replace" ])
+        expect(page).to have_css("li[data-tier]", count: 3)
+      end
+
+      it "タグを押すとそのタグのカードだけが束に並び、見出しの枚数と内訳は全体のまま" do
+        tag = Tag.find_by!(name: "Ruby on Rails")
+
+        travel_to(noon) { get collection_path(tag: tag.id) }
+
+        expect(page.all("li[data-tier] h3").map(&:text)).to eq([ "Rails のカード" ])
+        expect(page.find("nav[aria-label='タグ'] a[aria-current='page']").text.squish).to eq("Ruby on Rails 1")
+        expect(page.find("nav[aria-label='タグ']").find_link(href: collection_path)).to be_present
+        expect(page).to have_text("3 枚", normalize_ws: true)
+        expect(page.find("[aria-label='内訳']")).to have_text("弱 2 ・ 中 1", normalize_ws: true)
+        expect(page.find("[aria-label='内訳']")).to have_text("1 日連続", normalize_ws: true)
+        expect(page).to have_link(href: weekly_path, text: "今週 3 本", normalize_ws: true)
+      end
+
+      it "絞った図鑑のカードは、拡大した先の「図鑑へ戻る」が同じタグの図鑑に戻る" do
+        tag = Tag.find_by!(name: "Ruby")
+
+        travel_to(noon) { get collection_path(tag: tag.id) }
+
+        expect(page.find("li##{dom_id(ruby_card, :card)} a")[:href]).to eq(card_path(ruby_card, tag: tag.id))
+      end
+
+      it "知らないタグ・どのカードにも付いていないタグを指すと、すべてのカードを出す" do
+        orphan = Tag.named("Go")
+
+        [ 0, orphan.id, "x" ].each do |id|
+          travel_to(noon) { get collection_path(tag: id) }
+
+          expect(response).to have_http_status(:ok)
+          expect(page).to have_css("li[data-tier]", count: 3)
+          expect(page.find("nav[aria-label='タグ'] a[aria-current='page']").text.squish).to eq("すべて")
+        end
+      end
+
+      it "タグが 1 つも付いていなければ、タグの列を出さない" do
+        ArticleTag.delete_all
+
+        travel_to(noon) { get collection_path }
+
+        expect(page).to have_no_css("nav[aria-label='タグ']")
+      end
+
+      it "タグ名は HTML として描かない" do
+        card(title: "危ないタグ", completed_at: noon - 4.hours).article.tag_with!([ "<img src=x onerror=alert(1)>" ])
+
+        travel_to(noon) { get collection_path }
+
+        expect(response.body).not_to include("<img src=x")
+        expect(chips).to include("<img src=x onerror=alert(1)> 1")
+      end
+    end
   end
 end

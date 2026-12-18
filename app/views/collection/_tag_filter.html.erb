@@ -1,0 +1,14 @@
+<%# 切り替えは履歴に積まない。積むと、カードを開いて戻るたびに絞り込みの履歴を遡ることになる %>
+<nav class="-mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="タグ"
+     data-controller="feed-filter" data-action="turbo:before-render@document->feed-filter#carry">
+  <% [ [ nil, "すべて" ], *tags.map { |tag| [ tag, tag.name ] } ].each do |tag, label| %>
+    <% current = tag ? current_tag == tag : current_tag.nil? %>
+    <%= link_to tag ? collection_path(tag: tag.id) : collection_path, aria: { current: ("page" if current) }, data: { turbo_action: "replace" },
+          class: "flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-sm font-semibold #{current ? "bg-gray-900 text-white" : "bg-white text-gray-700 shadow-sm"}" do %>
+      <span class="max-w-40 truncate"><%= label %></span>
+      <% if tag %>
+        <span class="text-xs tabular-nums <%= current ? "text-white/70" : "text-gray-400" %>"><%= tag.cards_count %></span>
+      <% end %>
+    <% end %>
+  <% end %>
+</nav>

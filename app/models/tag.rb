@@ -22,6 +22,11 @@ class Tag < ApplicationRecord
 
   scope :created_by_ai, -> { where.not(key: preset_names.map { |name| key_for(name) }) }
 
+  def self.with_card_counts
+    joins(:article_tags).where(article_tags: { article_id: Reading.completed.select(:article_id) })
+      .group(:id).select("tags.*, COUNT(*) AS cards_count").order(Arel.sql("COUNT(*) DESC"), :name)
+  end
+
   def self.preset_names
     PRESETS.values.flatten
   end
