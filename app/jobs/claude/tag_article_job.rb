@@ -20,18 +20,10 @@ module Claude
       perform_later(article) if ready? && Article.awaiting_tags.exists?(article.id)
     end
 
-    # 失敗をそのまま上げる。backfill が理由を出せるよう、飲み込むのは perform だけにする。
-    #
-    # @return [Boolean] 呼んでタグを付けたか（付ける必要が無ければ false）
-    def self.tag!(article)
-      return false unless ready? && Article.awaiting_tags.exists?(article.id)
+    def perform(article)
+      return unless self.class.ready? && Article.awaiting_tags.exists?(article.id)
 
       article.tag_with!(Tagger.new(article).call)
-      true
-    end
-
-    def perform(article)
-      self.class.tag!(article)
     rescue Tagger::TransientError
       raise
     rescue Tagger::Error => e

@@ -459,7 +459,7 @@ SAKURA_AI_TOKEN=$(bin/rails credentials:fetch sakura_ai.token)
 
 完読した記事に Claude がタグを付ける。`config/dopamine.yml` に `tags.max_per_card` が無い間は付けない（鍵は `ANTHROPIC_API_KEY` を要約と共用）。呼び出しは `claude_api_calls` に `purpose: "tags"` で残り、日次の上限を要約・週報と分け合う。
 
-- 入れる前に読んだカード、失敗したカード（ログの `[claude] Claude::TagArticleJob`）はタグ無しのまま残る。`bin/rails 'tags:backfill[20]'`（完読してタグの無い記事を新しい順に 20 本。本番ではコンテナの中で打つ）で付け、付けたタグを 1 行ずつ出す。失敗は理由を出して次の記事へ進み、日次の上限に当たると止まる
+- 入れる前に読んだカード、失敗したカード（ログの `[claude] Claude::TagArticleJob`）はタグ無しのまま残る。`bin/rails 'tags:backfill[20]'`（完読してタグの無い記事を新しい順に 20 本。本番ではコンテナの中で打つ）で Job に積む（Solid Queue が順に付ける。日次の上限に当たった分は捨てられ、次に打てばまた積む）。結果は下の「付いたタグを見る」とログで見る
 - 付いたタグを見る: `bin/rails runner 'Tag.joins(:article_tags).group(:name).count.sort_by { -_2 }.each { puts _1.join(" ") }'`
 - 既定のタグ（50 個）は `Tag::PRESETS`。増やす・減らすのは PR で
 
