@@ -13,7 +13,7 @@ Swift 版（参考・後で削除予定）: ../dopafeed-swift
 
 ## 開発方針（2026-10-22 決定）
 - 進め方: ../notes/dopafeed-dev-approach.md（Unit 分割、第一の陣、ハーネス）
-- Claude Code 主、Codex 副（`@codex review` で第二レビュー、テスト先行作成、ドリフト返済）
+- Claude Code 主、Codex 副（`@codex review` で第二レビュー、ドリフト返済）
 - 第一の陣: Unit 0〜7 + Install + Login。出力段 6 画面は本丸を使ってから判断
 - 認証はパスワード、CSS は Tailwind、Litestream で SQLite バックアップ
 - Unit 0 の雛形と開始命令: unit0/KICKOFF.md
