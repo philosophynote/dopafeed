@@ -1,4 +1,4 @@
-<%# Collection（docs/screens/collection.md）。上から: 見出しと枚数 / 内訳と連続日数 / 完読日ごとのカードの束（新しい日が上） / タブバー %>
+<%# Collection（docs/screens/collection.md）。上から: 見出しと枚数 / 内訳と連続日数 / 今週の 1 行 / タグの切り替え / 完読日ごとのカードの束（新しい日が上） / タブバー %>
 <% content_for :title, "図鑑" %>
 <header class="flex min-h-11 items-end justify-between">
   <h1 class="text-2xl font-black tracking-tight">図鑑</h1>
@@ -11,6 +11,7 @@
 <%= link_to weekly_path, class: "mt-2 flex min-h-11 items-center justify-between rounded-xl bg-white px-3 text-sm font-semibold text-gray-700 shadow-sm active:bg-gray-50" do %>
   <span>今週 <%= @weekly.count %> 本 ・ <%= week_change(@weekly) %></span><span class="text-gray-400" aria-hidden="true">›</span>
 <% end %>
+<%= render "tag_filter", tags: @tags, current_tag: @current_tag if @tags.any? %>
 
 <% if @cards_by_day.empty? %>
   <section class="mt-4 rounded-2xl bg-white px-4 py-10 text-center shadow-sm" aria-label="空の図鑑">
@@ -27,7 +28,7 @@
       </div>
       <ul class="mt-2 grid grid-cols-3 gap-2">
         <% cards.each do |card| %>
-          <%= render "cards/card", card: card, back: true %>
+          <%= render "cards/card", card: card, back: true, filter_tag: @current_tag %>
         <% end %>
       </ul>
     </section>

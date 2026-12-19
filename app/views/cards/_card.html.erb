@@ -6,7 +6,8 @@
     順番ぶん遅らせる幅は cards.reveal_stagger_ms で、鍵が無ければ遅らせない（束が一斉にめくれる）。
     図鑑のように並べて見るだけの場所では渡さない（毎回めくると慣れる）。
     枠（li）は回る箱で、切り抜き（overflow）は面に持たせる。箱で切り抜くと 3D が平らに潰れて裏面が出ない。
-    id: 同じカードを 1 つの文書に 2 度描くとき（全画面の開封）は nil で外す %>
+    id: 同じカードを 1 つの文書に 2 度描くとき（全画面の開封）は nil で外す
+    filter_tag: 図鑑をタグで絞っているときのタグ。拡大したカードの「図鑑へ戻る」が同じ絞り込みに戻れるよう渡す %>
 <% article = card.article %>
 <% tier = visible_tier(card.tier) %>
 <% reveal_order = local_assigns[:reveal_order] %>
@@ -22,7 +23,7 @@
              class="pointer-events-none h-full w-full select-none object-cover [-webkit-touch-callout:none]" data-image-fallback-target="image" data-action="error->image-fallback#remove">
       </figure>
     <% end %>
-    <%= content_tag face, href: ((back ? card_path(card) : article.url) if face == :a), target: ("_blank" if face == :a && !back), rel: ("noopener noreferrer" if face == :a && !back), draggable: "false",
+    <%= content_tag face, href: ((back ? card_path(card, tag: local_assigns[:filter_tag]&.id) : article.url) if face == :a), target: ("_blank" if face == :a && !back), rel: ("noopener noreferrer" if face == :a && !back), draggable: "false",
                     class: "absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 text-white [-webkit-tap-highlight-color:transparent] active:bg-black/20" do %>
       <%# 希少度は読み上げでは「レコメンド度 中のカード、」と先に言い、見える方のラベルは重ねて読ませない %>
       <% unless base_rarity?(tier) %>

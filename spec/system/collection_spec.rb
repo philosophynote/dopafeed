@@ -371,6 +371,84 @@ RSpec.describe "Collection", type: :system do
     expect(in_view).to be(true), "図鑑の先頭に戻ってしまい、見ていたカードが画面の外"
   end
 
+  it "タグの列で絞ると、そのタグのカードだけが並び、拡大したカードの下にタグが出て、図鑑へ戻ると同じ絞り込みに戻る" do
+    noon = Time.zone.local(2026, 11, 6, reset_hour) + 8.hours
+    long = "Supercalifragilisticexpialidocious" * 3
+    tagged = { "Rails の記事" => [ "Ruby on Rails", "Hotwire", "Go", long ], "Ruby の記事" => %w[Ruby], "AWS の記事" => %w[AWS Terraform], "SQLite の記事" => [ "SQLite", "Ruby on Rails" ] }
+    readings = tagged.each_with_index.map do |(title, names), i|
+      card(title: title, completed_at: noon - i.hours, image_url: i.even? ? sample_image_path : nil).tap { |reading| reading.article.tag_with!(names) }
+    end
+    card(title: "タグの無い記事", completed_at: noon - 5.hours)
+    travel_to(noon) do
+      sign_in
+      visit collection_path
+
+      chips = find("nav[aria-label='タグ']")
+      expect(chips.all("a").map { |a| a.text.squish }.first(2)).to eq([ "すべて", "Ruby on Rails 2" ])
+      expect(page).to have_css("li[data-tier]", count: 5)
+      chips.click_link("Ruby on Rails")
+
+      expect(page).to have_css("li[data-tier]", count: 2)
+      expect(page.all("li[data-tier] h3").map(&:text)).to eq([ "Rails の記事", "SQLite の記事" ])
+      expect(page).to have_text("5 枚", normalize_ws: true)
+      expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
+      small = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("nav[aria-label='タグ'] a")).map(el => {
+          const r = el.getBoundingClientRect();
+          return [el.textContent.trim(), Math.round(r.width), Math.round(r.height)];
+        }).filter(([, w, h]) => w < 44 || h < 44)
+      JS
+      expect(small).to be_empty, "44px 未満のタップ領域: #{small.inspect}"
+      screenshot!("tag-filter")
+
+      find("li##{ActionView::RecordIdentifier.dom_id(readings.first, :card)} a").click
+      list = find("ul[aria-label='タグ']")
+      expect(list.all("a").map { |a| a.text.squish }).to eq([ "Go", "Hotwire", "Ruby on Rails", long ])
+      box = page.evaluate_script(<<~JS)
+        (() => ({ bottom: document.querySelector("ul[aria-label='タグ']").getBoundingClientRect().bottom,
+                  tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }))()
+      JS
+      expect(box["bottom"]).to be <= box["tabTop"], "タグがタブバーに隠れる"
+      expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "長いタグで横スクロールが出ている"
+      small = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("ul[aria-label='タグ'] a")).map(el => {
+          const r = el.getBoundingClientRect();
+          return [el.textContent.trim(), Math.round(r.width), Math.round(r.height)];
+        }).filter(([, w, h]) => w < 44 || h < 44)
+      JS
+      expect(small).to be_empty, "44px 未満のタップ領域: #{small.inspect}"
+      screenshot!("card-tags")
+
+      click_on "図鑑へ戻る"
+      expect(page).to have_css("li[data-tier]", count: 2)
+      expect(find("nav[aria-label='タグ'] a[aria-current='page']").text.squish).to eq("Ruby on Rails 2")
+
+      find("nav[aria-label='タグ']").click_link("すべて")
+      expect(page).to have_css("li[data-tier]", count: 5)
+
+      visit card_path(readings.first)
+      find("ul[aria-label='タグ']").click_link("Hotwire")
+      expect(page).to have_css("li[data-tier]", count: 1)
+      expect(find("nav[aria-label='タグ'] a[aria-current='page']").text.squish).to eq("Hotwire 1")
+    end
+  end
+
+  it "横向き（844×390）でも、拡大したカードのタグは縦に送るとタブバーより上に出て、横スクロールが無い", landscape: true do
+    reading = card(title: "横向きでタグを見る記事", completed_at: 1.hour.ago, image_url: sample_image_path)
+    reading.article.tag_with!([ "Ruby on Rails", "Hotwire", "Go" ])
+    sign_in
+    visit card_path(reading)
+
+    page.execute_script("window.scrollTo(0, document.documentElement.scrollHeight)")
+    box = page.evaluate_script(<<~JS)
+      (() => ({ bottom: document.querySelector("ul[aria-label='タグ']").getBoundingClientRect().bottom,
+                tabTop: document.querySelector("nav[aria-label='タブバー']").getBoundingClientRect().top }))()
+    JS
+    expect(box["bottom"]).to be <= box["tabTop"], "縦に送ってもタグがタブバーに隠れる"
+    expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true), "横スクロールが出ている"
+    screenshot!("card-tags-landscape")
+  end
+
   it "0 枚なら空状態" do
     sign_in
     visit collection_path

@@ -139,5 +139,40 @@ RSpec.describe "Cards", type: :request do
       get card_path(create(:reading))
       expect(response).to have_http_status(:not_found)
     end
+
+    it "付いたタグを読了の日の下に並べ、押すとそのタグで絞った図鑑へ。タグが無ければ並びごと出さない" do
+      reading = card(tier: names.first)
+      reading.article.tag_with!([ "Hotwire", "Ruby on Rails" ])
+
+      get card_path(reading)
+
+      list = page.find("ul[aria-label='タグ']")
+      expect(list.all("a").map { |a| a.text.squish }).to contain_exactly("Hotwire", "Ruby on Rails")
+      expect(list.find_link("Hotwire")[:href]).to eq(collection_path(tag: Tag.find_by!(name: "Hotwire").id))
+
+      get card_path(card(tier: names.first))
+      expect(page).to have_no_css("ul[aria-label='タグ']")
+    end
+
+    it "タグ名は HTML として描かない" do
+      reading = card(tier: names.first)
+      reading.article.tag_with!([ "<img src=x onerror=alert(1)>" ])
+
+      get card_path(reading)
+
+      expect(response.body).not_to include("<img src=x")
+      expect(page.find("ul[aria-label='タグ']")).to have_link("<img src=x onerror=alert(1)>")
+    end
+
+    it "タグで絞った図鑑から開いたカードは、「図鑑へ戻る」が同じタグの図鑑のそのカードの位置へ戻る。知らないタグなら絞らない" do
+      reading = card(tier: names.first)
+      tag = Tag.named("Go")
+
+      get card_path(reading, tag: tag.id)
+      expect(page.find_link("図鑑へ戻る")[:href]).to eq(collection_path(tag: tag.id, anchor: "card_reading_#{reading.id}"))
+
+      get card_path(reading, tag: "x")
+      expect(page.find_link("図鑑へ戻る")[:href]).to eq(collection_path(anchor: "card_reading_#{reading.id}"))
+    end
   end
 end
