@@ -62,7 +62,7 @@ RSpec.describe "PasskeySessions", type: :request do
     end
 
     expect { log_in(credential) }.not_to change(Session, :count)
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "ログイン前に開こうとした画面へ戻す" do
@@ -78,7 +78,7 @@ RSpec.describe "PasskeySessions", type: :request do
     sign_out
 
     expect { log_in(credential) }.not_to change(Session, :count)
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "期限を過ぎた challenge への応答では入れない" do
@@ -87,7 +87,7 @@ RSpec.describe "PasskeySessions", type: :request do
     travel WebauthnChallenge::TTL + 1.second do
       expect { log_in(credential) }.not_to change(Session, :count)
     end
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "別のブラウザで出した challenge への応答では入れない" do
@@ -95,7 +95,7 @@ RSpec.describe "PasskeySessions", type: :request do
     reset!
 
     expect { log_in(credential) }.not_to change(Session, :count)
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "登録の challenge では入れない（用途違い）" do
@@ -105,7 +105,7 @@ RSpec.describe "PasskeySessions", type: :request do
     sign_out
 
     expect { log_in(assertion(challenge: registration.fetch("challenge"))) }.not_to change(Session, :count)
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "知らない鍵・別のサイトの鍵・本人確認を経ていない応答・持ち主と違う user handle・user handle の無い応答では入れず、challenge も使い切る" do
@@ -125,7 +125,7 @@ RSpec.describe "PasskeySessions", type: :request do
       credential = build.call
 
       expect { log_in(credential) }.not_to change(Session, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(WebauthnChallenge.count).to eq(0)
     end
     expect(evil_passkey.reload.last_used_at).to be_nil
@@ -147,7 +147,7 @@ RSpec.describe "PasskeySessions", type: :request do
         credential = corrupt.call(assertion.deep_dup)
 
         expect { log_in(credential) }.not_to change(Session, :count)
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
       end
     end
   end

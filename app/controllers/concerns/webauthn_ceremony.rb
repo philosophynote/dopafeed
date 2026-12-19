@@ -82,6 +82,6 @@ module WebauthnCeremony
   end
 
   def render_ceremony_error(message = "うまくいきませんでした。もう一度試してください")
-    render json: { error: message }, status: :unprocessable_entity
+    render json: { error: message }, status: :unprocessable_content
   end
 end

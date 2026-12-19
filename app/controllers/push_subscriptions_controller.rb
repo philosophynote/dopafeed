@@ -9,7 +9,7 @@ class PushSubscriptionsController < ApplicationController
       endpoint: params[:endpoint], p256dh: keys[:p256dh], auth: keys[:auth], user_agent: request.user_agent
     )
     if subscription.errors.any?
-      head :unprocessable_entity
+      head :unprocessable_content
     else
       head subscription.previously_new_record? ? :created : :ok
     end

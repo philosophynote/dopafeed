@@ -33,10 +33,10 @@ RSpec.describe "PushSubscriptions", type: :request do
 
     it "鍵が欠けていたり keys の形が壊れていれば 422 で保存しない" do
       with_env(vapid) { post_subscription(endpoint: "https://push.example.com/sub/1", keys: { p256dh: "BKey" }) }
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
 
       with_env(vapid) { post_subscription(endpoint: "https://push.example.com/sub/1", keys: "broken") }
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(PushSubscription.count).to eq(0)
     end
 

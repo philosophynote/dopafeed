@@ -67,7 +67,7 @@ RSpec.describe "Passkeys", type: :request do
     it "パスワードが違えば challenge を出さない" do
       json_post passkey_registration_path, { password: "wrong" }
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body["error"]).to eq("パスワードが違います")
       expect(WebauthnChallenge.count).to eq(0)
     end
@@ -110,7 +110,7 @@ RSpec.describe "Passkeys", type: :request do
       credential = client.create(challenge: SecureRandom.urlsafe_base64(32), user_verified: true)
 
       expect { register(credential) }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "パスワードで確かめた後、作り終える前に別の鍵が足されていたら保存しない（パスワードで足せるのは 1 本目だけ）" do
@@ -120,7 +120,7 @@ RSpec.describe "Passkeys", type: :request do
       expect {
         register(client.create(challenge: options.fetch("challenge"), user_verified: true))
       }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "パスワードで確かめた 1 本目の検証と保存の間に別の鍵が足されても、保存しない" do
@@ -131,7 +131,7 @@ RSpec.describe "Passkeys", type: :request do
 
       register(credential)
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(user.passkeys.pluck(:name)).to eq([ "Mac" ])
     end
 
@@ -142,7 +142,7 @@ RSpec.describe "Passkeys", type: :request do
       expect {
         register(webauthn_client.create(challenge: options.fetch("challenge"), user_verified: true))
       }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "期限を過ぎた challenge への応答は保存しない" do
@@ -151,7 +151,7 @@ RSpec.describe "Passkeys", type: :request do
       travel WebauthnChallenge::TTL + 1.second do
         expect { register(credential) }.not_to change(Passkey, :count)
       end
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "別のセッションで出した challenge への応答は保存しない" do
@@ -159,20 +159,20 @@ RSpec.describe "Passkeys", type: :request do
       sign_in_as(user)
 
       expect { register(credential) }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "別のサイト（origin）で作られた応答は保存せず、challenge も使い切る" do
       credential = registered_credential(client: webauthn_client("https://evil.example"))
 
       expect { register(credential) }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(WebauthnChallenge.count).to eq(0)
     end
 
     it "本人確認（Face ID・パスコード）を経ていない応答は保存しない" do
       expect { register(registered_credential(user_verified: false)) }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "鍵の id を、公開鍵と一緒に端末が作った鍵の id とすり替えた応答は保存しない" do
@@ -180,7 +180,7 @@ RSpec.describe "Passkeys", type: :request do
       credential = registered_credential.merge("id" => other_id, "rawId" => other_id)
 
       expect { register(credential) }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     describe "壊れた応答" do
@@ -200,7 +200,7 @@ RSpec.describe "Passkeys", type: :request do
           credential = corrupt.call(registered_credential.deep_dup)
 
           expect { register(credential) }.not_to change(Passkey, :count)
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
 
@@ -243,7 +243,7 @@ RSpec.describe "Passkeys", type: :request do
     it "足すときの確認はパスワードでは通さない" do
       json_post passkey_registration_path, { password: "password" }
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body["error"]).to eq("Face ID で確かめられませんでした")
       expect(WebauthnChallenge.registration.count).to eq(0)
     end
@@ -274,7 +274,7 @@ RSpec.describe "Passkeys", type: :request do
 
       json_post passkey_registration_path, { credential: credential }
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it "他の人の鍵では確かめたことにしない" do
@@ -283,7 +283,7 @@ RSpec.describe "Passkeys", type: :request do
 
       json_post passkey_registration_path, { credential: reauthentication_assertion(stranger, owner: user) }
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
   end
 
@@ -313,7 +313,7 @@ RSpec.describe "Passkeys", type: :request do
     it "ログイン直後でも、確かめていない・パスワードで確かめた要求では外さない" do
       [ {}, { password: "password" } ].each do |body|
         expect { remove(second, body) }.not_to change(Passkey, :count)
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
       end
     end
 
@@ -329,7 +329,7 @@ RSpec.describe "Passkeys", type: :request do
       expect {
         remove(first, credential: reauthentication_assertion(iphone, owner: user, sign_count: 2))
       }.not_to change(Passkey, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body["error"]).to eq("最後のパスキーは外せません")
     end
 
@@ -366,7 +366,7 @@ RSpec.describe "Passkeys", type: :request do
         -> { reauthentication_assertion(iphone, owner: create(:user), sign_count: 4) }
       ].each do |build|
         expect { remove(third, credential: build.call) }.not_to change(Passkey, :count)
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
       end
     end
 
