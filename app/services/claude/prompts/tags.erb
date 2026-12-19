@@ -1,0 +1,14 @@
+<article>
+<title><%= title %></title>
+<feed><%= feed %></feed>
+<body>
+<%= body %>
+</body>
+</article>
+<tags>
+<% presets.each do |category, names| -%>
+<%= category %>: <%= names.join("、") %>
+<% end -%>
+</tags>
+<extra_tags><%= extra.join("、") %></extra_tags>
+<max><%= max %></max>

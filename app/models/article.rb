@@ -3,6 +3,8 @@ class Article < ApplicationRecord
   has_one :reading, dependent: :destroy
   has_one :judgment, class_name: "ArticleJudgment", dependent: :destroy
   has_many :persona_comments, dependent: :destroy
+  has_many :article_tags, dependent: :delete_all
+  has_many :tags, through: :article_tags
 
   validates :title, presence: true
   # URL はリンクの href に使うので、javascript: などを通さない。
@@ -15,6 +17,7 @@ class Article < ApplicationRecord
   scope :newest_first, -> { order(published_at: :desc, id: :desc) }
   scope :awaiting_judgment, -> { where.not(content_fetched_at: nil).where(id: Reading.select(:article_id)).where.not(id: ArticleJudgment.select(:article_id)) }
   scope :rejudgeable, -> { where.not(content_fetched_at: nil).where(id: Reading.select(:article_id)).where(id: ArticleJudgment.outdated.select(:article_id)) }
+  scope :awaiting_tags, -> { where(id: Reading.completed.select(:article_id)).where.not(id: ArticleTag.select(:article_id)) }
   scope :awaiting_summary, -> { where(summary: nil, summary_failed_at: nil).where.not(content_fetched_at: nil).where(id: Reading.select(:article_id)) }
 
   # 新しい方へ戻ると、未完で区切った記事が同じ流れに再び出てしまう。
@@ -35,6 +38,16 @@ class Article < ApplicationRecord
   def plain_content
     Loofah.fragment(content.to_s).scrub!(:prune).to_text(encode_special_chars: false)
           .lines.map(&:squish).reject(&:blank?).join("\n")
+  end
+
+  # 付いた後は足さない。重なった 2 本の Job が別々のタグを選んで、上限を超えて付くのを防ぐ。
+  def tag_with!(names)
+    with_lock do
+      next if article_tags.exists?
+
+      names.filter_map { |name| Tag.named(name) }.uniq.each { |tag| article_tags.create!(tag: tag) }
+    end
+    self
   end
 
   def saved?

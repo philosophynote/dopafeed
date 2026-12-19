@@ -5,6 +5,10 @@ module Claude
   module Client
     PROVIDER = :anthropic
 
+    def self.configured?
+      ENV["ANTHROPIC_API_KEY"].present?
+    end
+
     def self.build
       api_key = ENV.fetch("ANTHROPIC_API_KEY")
       timeout = Dopamine.settings.fetch(:claude).fetch(:timeout_seconds)
