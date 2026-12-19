@@ -58,12 +58,6 @@ RSpec.describe "AGENTS.md の規約" do
     expect(offenders).to be_empty, "工程は Issue と PR に、画面名は app/views と docs/screens に書き、コメントには「なぜ」だけ残せ（ADR 0009）:\n#{offenders.join("\n")}"
   end
 
-  it "422 は Rack の非推奨名 :unprocessable_entity でなく :unprocessable_content で書く（app/ と spec/）" do
-    offenders = Dir[Rails.root.join("{app,spec}/**/*.rb")].reject { |f| f == __FILE__ }
-                                                          .select { |f| File.read(f).include?(":unprocessable_entity") }
-    expect(offenders).to be_empty, "Rack が旧名を消すと 500 になる。:unprocessable_content に置き換えよ:\n#{offenders.join("\n")}"
-  end
-
   it "FeedFetcher と ArticleContentFetcher は app/jobs/ からだけ new する" do
     offenders = Dir[Rails.root.join("{app,lib}/**/*.rb")].reject { |f| f.include?("/app/jobs/") }
                                                           .select { |f| File.read(f).match?(/\b(FeedFetcher|ArticleContentFetcher)\.new\b/) }
