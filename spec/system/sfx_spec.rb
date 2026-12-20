@@ -138,7 +138,7 @@ RSpec.describe "効果音", type: :system do
     expect(wait_for_sfx(3)).to eq(%w[tap puff highlight])
 
     # visit だとブラウザの遷移になり、Turbo のスナップショットを通らない
-    find("a[aria-label='設定']").click
+    open_settings_from_main
     expect(page).to have_css("button[role='switch']", text: "効果音")
     page.go_back
     expect(page).to have_css("section[aria-label='判定']", text: "を手に入れた！")

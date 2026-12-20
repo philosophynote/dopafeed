@@ -171,6 +171,34 @@ RSpec.describe Article, type: :model do
     expect(Article.newest_first.to_a).to eq([ newest, middle, oldest ])
   end
 
+  describe "sorted_by" do
+    let!(:dated_old) { create(:article, title: "公開 12/1・取り込み 12/4", published_at: Time.zone.local(2026, 12, 1, 9), created_at: Time.zone.local(2026, 12, 4, 9)) }
+    let!(:undated) { create(:article, title: "公開なし・取り込み 12/2", published_at: nil, created_at: Time.zone.local(2026, 12, 2, 9)) }
+    let!(:dated_new) { create(:article, title: "公開 12/3・取り込み 12/3", published_at: Time.zone.local(2026, 12, 3, 9), created_at: Time.zone.local(2026, 12, 3, 9)) }
+
+    it "投稿日で並べると、公開日時の無い記事は取り込んだ時刻の位置に入る" do
+      expect(Article.sorted_by(:posted, :desc)).to eq([ dated_new, undated, dated_old ])
+      expect(Article.sorted_by(:posted, :asc)).to eq([ dated_old, undated, dated_new ])
+    end
+
+    it "取り込みで並べると、公開日時に関わらず取り込んだ時刻の順" do
+      expect(Article.sorted_by(:created, :desc)).to eq([ dated_old, dated_new, undated ])
+      expect(Article.sorted_by(:created, :asc)).to eq([ undated, dated_new, dated_old ])
+    end
+
+    it "並べる値が同じ記事は id を同じ向きで並べる" do
+      twin = create(:article, published_at: dated_new.published_at, created_at: dated_new.created_at)
+
+      expect(Article.sorted_by(:posted, :desc).first(2)).to eq([ twin, dated_new ])
+      expect(Article.sorted_by(:posted, :asc).last(2)).to eq([ dated_new, twin ])
+    end
+
+    it "知らない基準・向きを渡すと ArgumentError" do
+      expect { Article.sorted_by(:title, :desc) }.to raise_error(ArgumentError)
+      expect { Article.sorted_by(:posted, "desc; DROP TABLE articles") }.to raise_error(ArgumentError)
+    end
+  end
+
   it "記事を消すと読了も消える" do
     article = create(:article, :read)
     expect { article.destroy! }.to change(Reading, :count).by(-1)

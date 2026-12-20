@@ -581,7 +581,7 @@ RSpec.describe "Main", type: :system do
       expand("回る記事")
       judgment_arrives(first, rare[:name])
       expect(page).to have_css("[data-tier='#{rare[:name]}'] .reel")
-      find("a[aria-label='設定']").click
+      open_settings_from_main
       expect(page).to have_no_css("#status-card")
       page.go_back
       expect(find("li[id^='article_']", text: "回る記事")).to have_css("[data-tier].is-settled .reel")
@@ -788,7 +788,7 @@ RSpec.describe "Main", type: :system do
   it "設定からサインアウトするとログイン画面へ" do
     sign_in
 
-    click_on "設定"
+    open_settings_from_main
     expect(page).to have_css("h1", text: "設定")
 
     click_on "サインアウト"

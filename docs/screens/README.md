@@ -32,7 +32,7 @@
 
 - 「深」= 受け入れ条件を Given-When-Then で網羅（第一の陣で実装する 7 枚）。「浅」= 目的・要素・遷移・未決を埋め、受け入れ条件は主要なものだけ。実装する Unit の直前に見直す
 - Unit 番号の「案」は milestone-1 の 10 個（0〜7, 10, 15）の隙間を SPEC の段の順に埋めたもの。nao が決める
-- 第一の陣の導線: Main の設定ボタンから Learning の最小版（サインアウト + Install への導線だけ。Unit 5 で置く）→ Install（Unit 10）。AddFeed / Feeds は第二の陣で、第一の陣の 5 フィードは seed と Unit 3 の取得 Job で入れる（main.md / install.md / login.md / learning.md 未決 4 はこの前提）
+- 第一の陣の導線: Main の設定ボタン（#233 から ⋯ の「設定」）から Learning の最小版（サインアウト + Install への導線だけ。Unit 5 で置く）→ Install（Unit 10）。AddFeed / Feeds は第二の陣で、第一の陣の 5 フィードは seed と Unit 3 の取得 Job で入れる（main.md / install.md / login.md / learning.md 未決 4 はこの前提）
 - 段 4 は「本丸を一週間使ってから決める」（milestone-1）。読む側（興奮）と書く側（静か）でトーンを分け、書く側にルーレットは出さない（設計メモ split）
 
 ## モック共通の見た目（全画面）

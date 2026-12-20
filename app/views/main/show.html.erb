@@ -16,10 +16,29 @@
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
       <span class="sr-only">フィードを追加</span>
     <% end %>
-    <%= link_to learning_path, class: "flex h-11 w-11 items-center justify-center rounded-full text-gray-600 hover:bg-white", "aria-label": "設定", title: "設定" do %>
-      <%= render "shared/icon_gear" %>
-      <span class="sr-only">設定</span>
-    <% end %>
+    <%# ヘッダは自動削除・＋・この ⋯ で幅が埋まっている。並び順のボタンを足さず、設定と一緒にこの中へ入れる %>
+    <details class="relative shrink-0" name="main-menu" data-controller="row-menu"
+             data-action="pointerdown@document->row-menu#closeOutside focusout->row-menu#closeOnBlur keydown.esc@document->row-menu#escape turbo:before-cache@document->row-menu#close">
+      <summary class="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full text-xl text-gray-600 hover:bg-white [&::-webkit-details-marker]:hidden"
+               aria-label="並び順と設定" title="並び順と設定" data-row-menu-target="summary">⋯</summary>
+      <div class="absolute top-full right-0 z-40 w-48 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-gray-200">
+        <% [ [ "投稿日", %w[posted_desc posted_asc] ], [ "取り込み", %w[created_desc created_asc] ] ].each do |basis, orders| %>
+          <p class="px-4 pt-2 text-xs font-semibold text-gray-400" aria-hidden="true"><%= basis %></p>
+          <% orders.each do |order| %>
+            <% current = order == @article_order %>
+            <%# 並べ替えは履歴に積まない。積むと、戻ったときに前の順の写しが出る %>
+            <%= button_to article_order_path, method: :patch, params: { feed: @current_feed&.id }.compact,
+                  form: { data: { turbo_action: "replace" } }, name: "order", value: order,
+                  class: "flex min-h-11 w-full items-center justify-between px-4 text-sm #{"font-bold text-orange-600" if current}",
+                  "aria-pressed": current.to_s, data: { action: "row-menu#choose" } do %>
+              <span><span class="sr-only"><%= basis %> </span><%= order.end_with?("desc") ? "新しい順" : "古い順" %></span>
+              <% if current %><span aria-hidden="true">✓</span><% end %>
+            <% end %>
+          <% end %>
+        <% end %>
+        <%= link_to "設定", learning_path, class: "flex min-h-11 items-center border-t border-gray-100 px-4 text-sm", data: { action: "row-menu#choose" } %>
+      </div>
+    </details>
   </div>
 </header>
 

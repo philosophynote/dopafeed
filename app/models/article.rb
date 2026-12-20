@@ -6,6 +6,14 @@ class Article < ApplicationRecord
   has_many :article_tags, dependent: :delete_all
   has_many :tags, through: :article_tags
 
+  ORDERS = {
+    "posted_desc" => %i[posted desc],
+    "posted_asc" => %i[posted asc],
+    "created_desc" => %i[created desc],
+    "created_asc" => %i[created asc]
+  }.freeze
+  DEFAULT_ORDER = "posted_desc"
+
   validates :title, presence: true
   # URL はリンクの href に使うので、javascript: などを通さない。
   validates :url, presence: true, uniqueness: true, format: { with: %r{\Ahttps?://\S+\z}i }
@@ -15,10 +23,24 @@ class Article < ApplicationRecord
   scope :saved, -> { where.not(liked_at: nil).or(where.not(bookmarked_at: nil)) }
   scope :bookmarked, -> { where.not(bookmarked_at: nil).order(bookmarked_at: :desc, id: :desc) }
   scope :newest_first, -> { order(published_at: :desc, id: :desc) }
+  scope :sorted_by, ->(key, direction) do
+    raise ArgumentError, "unknown direction: #{direction.inspect}" unless %i[asc desc].include?(direction)
+
+    order(sort_value(key).public_send(direction), arel_table[:id].public_send(direction))
+  end
   scope :awaiting_judgment, -> { where.not(content_fetched_at: nil).where(id: Reading.select(:article_id)).where.not(id: ArticleJudgment.select(:article_id)) }
   scope :rejudgeable, -> { where.not(content_fetched_at: nil).where(id: Reading.select(:article_id)).where(id: ArticleJudgment.outdated.select(:article_id)) }
   scope :awaiting_tags, -> { where(id: Reading.completed.select(:article_id)).where.not(id: ArticleTag.select(:article_id)) }
   scope :awaiting_summary, -> { where(summary: nil, summary_failed_at: nil).where.not(content_fetched_at: nil).where(id: Reading.select(:article_id)) }
+
+  # 公開日時の無い記事を NULL のまま並べると、SQLite では新しい順の末尾・古い順の先頭に固まる
+  def self.sort_value(key)
+    case key
+    when :posted then Arel::Nodes::NamedFunction.new("COALESCE", [ arel_table[:published_at], arel_table[:created_at] ])
+    when :created then arel_table[:created_at]
+    else raise ArgumentError, "unknown sort key: #{key.inspect}"
+    end
+  end
 
   # 新しい方へ戻ると、未完で区切った記事が同じ流れに再び出てしまう。
   def self.next_unread_after(article)
