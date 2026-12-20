@@ -83,6 +83,44 @@ RSpec.describe "ArticleOrder", type: :system do
     expect(page).to have_css("h1", text: "設定")
   end
 
+  it "別の URL の Main を履歴に残したまま順を変えても、戻った先は選んだ順で描かれる" do
+    sign_in
+    visit root_path(feed: qiita.id)
+    expect(titles).to eq([ "公開 12/3・取り込み 12/3", "公開 12/1・取り込み 12/4" ])
+    find("nav", text: "保存").click_on("保存")
+    expect(page).to have_current_path(saved_path)
+    find("nav", text: "フィード").click_on("フィード")
+    expect(page).to have_current_path(root_path)
+
+    choose_order("posted_asc")
+    expect(page).to have_css(".swipe-list > li:first-child", text: "公開 12/1・取り込み 12/4")
+    page.go_back
+    expect(page).to have_current_path(saved_path)
+    page.go_back
+    expect(page).to have_current_path(root_path(feed: qiita.id))
+    expect(page).to have_no_css("html[data-turbo-preview]")
+    expect(page).to have_css(".swipe-list > li:first-child", text: "公開 12/1・取り込み 12/4")
+    expect(page).to have_css(".swipe-list > li:last-child", text: "公開 12/3・取り込み 12/3")
+    expect(page).to have_css("header details button[aria-pressed='true'][value='posted_asc']", visible: :all)
+  end
+
+  it "自動削除をオフにして覚え終える前に並び順を選んでも、並べ直した Main はオフで描かれる" do
+    sign_in
+    page.execute_script(<<~JS)
+      const original = window.fetch
+      window.fetch = (resource, ...rest) => String(resource).includes("flow_switch")
+        ? new Promise((resolve) => setTimeout(() => resolve(original(resource, ...rest)), 800))
+        : original(resource, ...rest)
+    JS
+
+    find("header button[role='switch']").click
+    choose_order("posted_asc")
+    expect(page).to have_css(".swipe-list > li:first-child", text: "公開 12/1・取り込み 12/4")
+    expect(find("header button[role='switch']")["aria-checked"]).to eq("false")
+    expect(page).to have_css("[data-controller~='flow'][data-flow-enabled-value='false']")
+    expect(page).to have_no_css("[data-flow-mode]")
+  end
+
   it "古い順でも、画面の上へ流れ切った行から消える（古い記事から流れる）" do
     (1..20).each { |n| create(:article, title: "流す #{n}", published_at: Time.zone.local(2026, 11, 1) + n.hours) }
     sign_in

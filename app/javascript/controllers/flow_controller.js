@@ -136,9 +136,12 @@ export default class extends Controller {
         }))
   }
 
-  // 覚え終える前に移ると、移った先の Main を古い cookie で描く。画面の読み込み（GET）だけを待たせ、送信は待たせない
+  // 覚え終える前に移ると、移った先の Main を古い cookie で描く。画面の読み込み（GET）と、送って Main を描き直させる送信だけを待たせ、
+  // 行の送信は待たせない。描き直させる送信は、Turbo が redirect の先の GET を自分でたどるので GET の合図が出ない
   awaitSwitch(event) {
-    if (this.pendingSwitches === 0 || event.detail.fetchOptions.method?.toUpperCase() !== "GET") return
+    if (this.pendingSwitches === 0) return
+    const redraws = event.target instanceof HTMLFormElement && event.target.hasAttribute("data-flow-await-switch")
+    if (event.detail.fetchOptions.method?.toUpperCase() !== "GET" && !redraws) return
 
     event.preventDefault()
     this.saving.then(() => event.detail.resume())

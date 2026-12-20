@@ -28,7 +28,7 @@
             <% current = order == @article_order %>
             <%# 並べ替えは履歴に積まない。積むと、戻ったときに前の順の写しが出る %>
             <%= button_to article_order_path, method: :patch, params: { feed: @current_feed&.id }.compact,
-                  form: { data: { turbo_action: "replace" } }, name: "order", value: order,
+                  form: { data: { turbo_action: "replace", flow_await_switch: true } }, name: "order", value: order,
                   class: "flex min-h-11 w-full items-center justify-between px-4 text-sm #{"font-bold text-orange-600" if current}",
                   "aria-pressed": current.to_s, data: { action: "row-menu#choose" } do %>
               <span><span class="sr-only"><%= basis %> </span><%= order.end_with?("desc") ? "新しい順" : "古い順" %></span>
