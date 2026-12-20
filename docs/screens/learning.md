@@ -22,7 +22,7 @@
 11. 「レコメンド度」スイッチ（#248、ADR 0045。#255 で改名）。補足「オフの間は AI が見立てず、レコメンド度も出さない」。「コメントの人物」と「効果音」の間。値は DB（`app_settings`）で、初期値はオン。押すと `PATCH /judgment_setting` で保存し、設定画面を描き直す
 
 ## 遷移
-- Main の歯車 → Learning（full page）
+- Main の ⋯ の「設定」 → Learning（full page。#233 までは歯車）
 - Learning → Install / Personas / Passkeys / Main
 
 ## 受け入れ条件（Given-When-Then）

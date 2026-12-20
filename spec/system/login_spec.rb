@@ -43,6 +43,6 @@ RSpec.describe "Login", type: :system do
     click_on "パスワードでログイン"
 
     expect(page).to have_current_path(root_path)
-    expect(page).to have_link("設定")
+    expect(page).to have_css("header summary[aria-label='並び順と設定']")
   end
 end

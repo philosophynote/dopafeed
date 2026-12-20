@@ -307,10 +307,12 @@ RSpec.describe "Main", type: :request do
       end
     end
 
-    it "設定ボタンから Learning へ" do
+    it "ヘッダの ⋯ の中から Learning へ（歯車は置かない）" do
       get root_path
 
-      expect(page).to have_link("設定", href: learning_path)
+      expect(page).to have_css("header details summary[aria-label='並び順と設定']")
+      expect(page.find("header details", visible: :all)).to have_link("設定", href: learning_path, visible: :all)
+      expect(page).to have_no_css("header > div > a[href='#{learning_path}']")
     end
   end
 end

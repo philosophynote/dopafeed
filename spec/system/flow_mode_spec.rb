@@ -27,7 +27,7 @@ RSpec.describe "FlowMode", type: :system do
     header = find("header")
     expect(header).to have_no_field(visible: :all)
     expect(header.evaluate_script("this.scrollWidth <= this.clientWidth")).to be(true)
-    expect(header.find_link("設定").evaluate_script("this.getBoundingClientRect().right")).to be <= header.evaluate_script("this.getBoundingClientRect().right")
+    expect(header.find("summary[aria-label='並び順と設定']").evaluate_script("this.getBoundingClientRect().right")).to be <= header.evaluate_script("this.getBoundingClientRect().right")
     expect(page.evaluate_script("document.documentElement.scrollWidth")).to eq(SystemScreen::SCREEN_SIZE[0])
     wait_for_flow
     screenshot!("header")

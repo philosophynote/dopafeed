@@ -349,7 +349,7 @@ RSpec.describe "Swipe", type: :system do
     JS
     toast.click_on("元に戻す")
     expect(page).to have_css("#toast form[aria-busy='true']", visible: :all)
-    click_on "設定"
+    open_settings_from_main
     expect(page).to have_css("h1", text: "設定")
     click_on "戻る"
     expect(page).to have_css("article", text: "次の記事")
@@ -443,7 +443,7 @@ RSpec.describe "Swipe", type: :system do
     delete_row("待たせる記事")
     # 送信が始まる（Turbo が form に aria-busy を付ける）のを待ってから離れる
     expect(page).to have_css("form[aria-busy='true']", visible: :all)
-    click_on "設定"
+    open_settings_from_main
     expect(page).to have_css("h1", text: "設定")
     click_on "戻る"
     expect(page).to have_css("article", text: "次の記事")

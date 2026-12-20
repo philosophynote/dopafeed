@@ -110,7 +110,7 @@ RSpec.describe "区切りの見せ場", type: :system do
     read_in_list("戻る前の記事", dwell: threshold + 5)
     expect(banner).to have_text("NEW FEED!")
 
-    find("a[aria-label='設定']").click
+    open_settings_from_main
     expect(page).to have_no_css("#status-card")
     page.go_back
 
